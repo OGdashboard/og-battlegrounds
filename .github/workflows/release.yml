@@ -22,7 +22,7 @@ jobs:
         shell: bash
         run: |
           v="1.0.${{ github.run_number }}"; npm pkg set version=$v
-          cp live/current.json.gz build/bundled.json.gz
+          mkdir -p build && cp live/current.json.gz build/bundled.json.gz
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - run: npm ci
       - run: npx electron-builder --win nsis --publish never

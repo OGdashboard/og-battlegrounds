@@ -4,6 +4,7 @@
  */
 import { FightWatcher } from "./fights.js";
 import { LiveWatcher } from "./live.js";
+import { Recorder } from "../builds/run.js";
 
 export const UPDATING = "Updating for the new patch";
 const KEEP = 20000;
@@ -22,10 +23,12 @@ export class LogGuard {
   screen(spec) {
     if (!spec.shown) return null;
     // Only the other stream says which mode this is and which build of the game is running.
-    const on = this.on, about = (f) => (typeof f === "object" ? { ...f, type: this.w.parser.gameType, build: this.w.parser.build } : f);
+    const on = this.on, about = (f) => (f && typeof f === "object" && !Array.isArray(f) ? { ...f, type: this.w.parser.gameType, build: this.w.parser.build } : f);
     const pass = (k) => (f) => { if (this.features.live) on[k]?.(about(f)); };
     this.shownRe = new RegExp(spec.shown);
-    return new LiveWatcher(spec, { phase: pass("phase"), start: (f) => { this.liveStarts = (this.liveStarts ?? 0) + 1; pass("start")(f); }, live: pass("live"), tavern: pass("tavern") });
+    const rec = new Recorder();
+    return new LiveWatcher(spec, { phase: pass("phase"), game: () => rec.reset(), play: (x) => rec.play(x.card, x.turn), foes: pass("foes"), shop: pass("shop"), over: (end) => { const r = rec.done(about(end)); if (this.features.live) on.run?.(r); },
+      start: (f) => { rec.fight(f); this.liveStarts = (this.liveStarts ?? 0) + 1; pass("start")(f); }, live: pass("live"), tavern: pass("tavern") });
   }
   /** Caught up with the log: look at the tavern once. */
   flush() { if (this.features.live) this.v?.flush(); }

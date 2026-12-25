@@ -2,6 +2,7 @@
   "base": "https://ogdashboard.github.io/og-battlegrounds/",
   "download": "https://github.com/OGdashboard/og-battlegrounds/releases/download/",
   "health": "https://ogdashboard.com/api/battlegrounds/health",
+  "wins": "https://ogdashboard.com/api/battlegrounds/wins",
   "seconds": {
     "settle": 60,
     "update": 60,

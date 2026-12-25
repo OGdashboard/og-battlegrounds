@@ -56,9 +56,17 @@ export function judge(fight, pack, opt = {}) {
   return { ...odds, canKill: can(1), canDie: can(0), ghost: !!fight.sides[1].ghost, estimate: d.length > 0, because: d };
 }
 
-const pct = (x) => (x > 0 && x < 0.01 ? "<1%" : x < 1 && x > 0.99 ? ">99%" : Math.round(x * 100) + "%");
-/** An estimate never claims certainty: rounded to 5s and kept between 5% and 95%, however sure the sums look. */
-const soft = (x) => "~" + Math.min(95, Math.max(5, Math.round(x * 20) * 5)) + "%";
+/** To the tenth of a percent, as worked out. */
+const pct = (x) => (x > 0 && x < 0.0005 ? "<0.1%" : x < 1 && x >= 0.9995 ? ">99.9%" : (x * 100).toFixed(1) + "%");
+/** An estimate shows its real number too, but never claims that something is certain. The note next to it says what it rests on. */
+const soft = (x) => (x < 0.0005 ? "<0.1%" : x >= 0.9995 ? ">99.9%" : pct(x));
+/** Adds another batch of played-out fights to an answer, so its numbers settle. */
+export function blend(a, b) {
+  const n = a.runs ?? a.n ?? 1, m = b.n ?? 1, out = { ...b, runs: n + m };
+  for (const k of ["win", "tie", "loss", "kill", "die"]) out[k] = (a[k] * n + b[k] * m) / (n + m);
+  for (const [k, w] of [["dealt", "win"], ["taken", "loss"]]) { const t = a[w] * n + b[w] * m; out[k] = t ? (a[k] * a[w] * n + b[k] * b[w] * m) / t : 0; }
+  return out;
+}
 /** Everything the player reads, as short strings. `kill` is null against a player who is already out (a ghost board). */
 export function words(j) {
   const f = j.estimate ? soft : pct;

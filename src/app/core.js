@@ -3,18 +3,23 @@ import fs from "node:fs";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import { LogGuard } from "../log/guard.js";
-import { doubts, judge, words } from "../sim/judge.js";
+import { blend, doubts, judge, words } from "../sim/judge.js";
+import { fit, nameOf, plan, tribeOf } from "../builds/comps.js";
+import { Library } from "../builds/library.js";
 import { forecast } from "../sim/forecast.js";
 import { HOURS, PackStore } from "../update/packs.js";
 
 const SEC = 1000, MIN = 60 * SEC;
+/** How many batches of played-out fights an answer gets before it is final: enough for the tenths to hold still. */
+const BATCHES = 40;
 
 export class Core extends EventEmitter {
   /** logs = Hearthstone's Logs folder (may come later); alive = async, is the game still open? */
-  constructor({ logs = null, dir, base, keys, bundled, fetch: f, sims = 3000, alive = async () => true }) {
+  constructor({ logs = null, dir, base, keys, bundled, fetch: f, sims = 3000, alive = async () => true, seed = [], follow = null }) {
     super();
-    Object.assign(this, { logs, sims, alive, inMatch: false, last: Date.now() });
-    this.view = { phase: "waiting", turn: 0, odds: null, notice: null };
+    Object.assign(this, { logs, sims, alive, follow, lobby: new Map(), inMatch: false, last: Date.now() });
+    this.view = { phase: "waiting", turn: 0, odds: null, notice: null, foes: [], plan: null };
+    this.lib = new Library({ dir, base, keys, seed, fetch: f });
     this.counts = { simErrors: 0, logBroken: 0 };
     this.store = new PackStore({ dir, base, keys, bundled, fetch: f, busy: () => this.inMatch, log: (m) => this.emit("note", m) });
     this.store.onChange = (p) => this.usePack(p);
@@ -26,14 +31,18 @@ export class Core extends EventEmitter {
       phase: (p) => {
         this.inMatch = p !== "over"; this.next = null;
         if (p !== "fight") { this.fightOn = false; this.carry = []; }
-        this.set({ phase: p, ...(p !== "fight" && { odds: null }) });
-        if (p === "over") { this.duos = false; this.store.apply(); }
+        this.work = null;
+        this.set({ phase: p, ...(p !== "fight" && { odds: null }), ...(p !== "tavern" && { plan: null }), ...(p === "over" && { foes: [] }) });
+        if (p === "over") { this.board = null; this.lobby.clear(); this.duos = false; this.store.apply(); }
       },
       turn: (turn) => this.set({ turn }),
       // The log shows both boards a few seconds before the first swing. That is the earliest anyone can know them.
       fight: (f) => { this.fightOn = true; this.began = Date.now(); this.carry = doubts(f, this.store.pack).filter((d) => d.id === "BG_OldGod"); this.line("start", f); },
       live: (f) => this.line("live", { ...f, carry: this.carry }),
-      tavern: (f) => { if (!this.fightOn) this.line("next", f); },
+      tavern: (f) => { if (this.fightOn) return; this.board = { board: f.sides[0].minions.map((m) => m.card), turn: f.turn, tier: f.sides[0].tier }; this.advise(); this.line("next", f); },
+      foes: (l) => this.set({ foes: l.map((r) => this.foe(r)) }),
+      shop: (card) => { for (const t of this.store.pack.cards[card]?.races ?? []) if (this.store.pack.cards[card].pool) this.lobby.set(t, (this.lobby.get(t) ?? new Set()).add(card)); },
+      run: (r) => { if (this.lib.add(r)) this.emit("win", r); },
       broken: (b) => { this.counts.logBroken++; if (!b.quiet) { this.updating = b.message; this.set({ notice: b.message, odds: null }); } this.emit("broken", b); this.store.check(); },
       repaired: () => { this.updating = null; this.set({ notice: null }); },
     });
@@ -59,16 +68,46 @@ export class Core extends EventEmitter {
     if (JSON.stringify(p.log) !== JSON.stringify(this.guard.spec)) { this.guard = this.makeGuard(p.log); this.updating = null; this.set({ notice: null }); }
     this.emit("pack", p.build);
   }
+  /** An opponent in words: only what the leaderboard and past fights already showed you. */
+  foe(r) {
+    const c = this.store.pack.cards, tribe = r.seen?.cards.length ? nameOf(tribeOf(r.seen.cards, this.store.pack)) : null;
+    return { name: c[r.hero]?.name ?? "Unknown hero", tier: r.tier, life: Math.max(0, r.life), place: r.place, next: r.next, out: r.life <= 0, seen: r.seen && { turn: r.seen.turn, tribe } };
+  }
+  /** Tribes in this match, once the tavern has shown enough to tell. */
+  tribes() { return (this.board?.turn ?? 0) >= 6 && this.lobby.size ? new Set(this.lobby.keys()) : null; }
+  fits() { return this.board ? fit(this.lib.comps(this.store.pack), this.board.board, this.store.pack, this.tribes()) : []; }
+  /** The line under the odds in the tavern: the build you follow, or the one your board already leans to. */
+  advise() {
+    let text = null;
+    if (this.board && !this.duos) try {
+      const all = this.lib.comps(this.store.pack), mine = all.find((c) => c.id === this.follow);
+      if (mine) text = plan(mine, this.board, this.store.pack) + (this.fits().find((x) => x.id === mine.id)?.out ? ` · No ${mine.name} seen this match` : "");
+      else { const f = this.fits()[0]; if (f && f.have >= 2 && !f.out) text = `Your board fits ${f.name} (${f.have} cards). Pick it in Builds to follow it`; }
+    } catch (e) { this.emit("note", e.message); }
+    if (text !== this.view.plan) this.set({ plan: text });
+  }
+  /** Keeps playing the same fight out while nothing new happens. */
+  refine() {
+    const w = this.work;
+    if (!w || !this.view.odds || w.k >= BATCHES) return;
+    try {
+      const opt = { n: this.sims, ms: 60, seed: ++w.k + 1 }, j = w.stage === "next" ? forecast(w.f, this.store.pack, opt) : judge(w.f, this.store.pack, opt);
+      if (!j) return void (this.work = null);
+      w.j = blend(w.j, j);
+      this.set({ odds: { ...w.j, stage: w.stage, text: words(w.j) } });
+    } catch { this.work = null; }
+  }
   /** Works out only the newest situation, so catching up on a long log costs nothing. */
   answer() {
     this.guard.flush();
     // Without the on-screen stream there is no "fight over" to wait for, so the starting odds simply fade.
     if (!this.guard.features.live && this.view.odds && Date.now() - this.began > 20 * SEC) { this.fightOn = false; this.set({ odds: null }); }
-    if (!this.next) return;
+    if (!this.next) return this.refine();
     const [stage, f] = this.next, opt = { n: this.sims, ms: 60 };
     this.next = null;
     try {
       const j = stage === "next" ? forecast(f, this.store.pack, opt) : judge(f, this.store.pack, opt);
+      this.work = j && { stage, f, j, k: 0 };
       this.set({ odds: j && { ...j, stage, text: words(j) } });
     } catch (e) {
       // No number is better than a wrong one.
@@ -131,9 +170,9 @@ export class Core extends EventEmitter {
     this.wondered = Date.now();
     this.alive().then((on) => { if (!on && Date.now() - this.last > 20 * SEC) this.leave(); }, () => {});
   }
-  leave() { this.inMatch = this.fightOn = this.duos = false; this.next = null; this.set({ phase: "waiting", odds: null, notice: null }); this.store.apply(); }
-  start(every) { this.store.start(every); this.timer = setInterval(() => { try { this.poll(); } catch (e) { this.emit("note", e.message); } }, 150); }
-  stop() { clearInterval(this.timer); this.store.stop(); if (this.fd !== undefined) { fs.closeSync(this.fd); this.fd = undefined; } }
+  leave() { this.inMatch = this.fightOn = this.duos = false; this.next = this.work = this.board = null; this.lobby.clear(); this.set({ phase: "waiting", odds: null, notice: null, foes: [], plan: null }); this.store.apply(); }
+  start(every) { this.store.start(every); this.lib.check(); this.libTimer = setInterval(() => this.lib.check(), every); this.libTimer.unref?.(); this.timer = setInterval(() => { try { this.poll(); } catch (e) { this.emit("note", e.message); } }, 150); }
+  stop() { clearInterval(this.timer); clearInterval(this.libTimer); this.store.stop(); if (this.fd !== undefined) { fs.closeSync(this.fd); this.fd = undefined; } }
 }
 
 /** Where the newest match begins, so a whole evening's log is not read from the top. */

@@ -22,6 +22,24 @@ export function rival(p, pid) {
   return e ? { hero: e.cardId, life: life(e), tier: e.tags.PLAYER_TECH_LEVEL ?? 1 } : null;
 }
 
+/** All opponents on the leaderboard, best place first. `next` marks who you fight next. */
+export function rivals(p) {
+  const me = p.players[0]?.pid, out = new Map(), own = [...p.ents.values()].find((e) => e.tags.CARDTYPE === "HERO" && e.tags.ZONE === "PLAY" && e.tags.CONTROLLER === me);
+  for (const e of p.ents.values()) if (e.tags.CARDTYPE === "HERO" && e.tags.PLAYER_LEADERBOARD_PLACE && e.tags.PLAYER_ID !== me && !out.has(e.tags.PLAYER_ID))
+    out.set(e.tags.PLAYER_ID, { id: e.tags.PLAYER_ID, hero: e.cardId, life: life(e), tier: e.tags.PLAYER_TECH_LEVEL ?? 1, place: e.tags.PLAYER_LEADERBOARD_PLACE, next: own?.tags.NEXT_OPPONENT_PLAYER_ID === e.tags.PLAYER_ID });
+  return [...out.values()].sort((a, b) => a.place - b.place);
+}
+/**
+ * Where you finished. Once you are out, the game gives you a stand-in hero that moves up a place, so the fallen one is asked.
+ * First place counts only with everyone else out: leaving early is not a win.
+ */
+export function standing(p) {
+  const me = p.players[0]?.pid, own = [...p.ents.values()].filter((e) => e.tags.CARDTYPE === "HERO" && e.tags.PLAYER_ID === me && e.tags.PLAYER_LEADERBOARD_PLACE);
+  const fell = own.find((e) => e.tags.ZONE === "GRAVEYARD" && life(e) <= 0), up = own.find((e) => e.tags.ZONE === "PLAY"), others = rivals(p);
+  const place = fell ? fell.tags.PLAYER_LEADERBOARD_PLACE : up?.tags.PLAYER_LEADERBOARD_PLACE === 1 && others.length && others.every((r) => r.life <= 0) ? 1 : null;
+  return { place, hero: (fell ?? up)?.cardId ?? "", seed: p.ents.get(p.gameId)?.tags.GAME_SEED };
+}
+
 export function snapshot(p) {
   const enchants = new Map();
   for (const e of p.ents.values()) if (e.tags.CARDTYPE === "ENCHANTMENT" && e.tags.ZONE === "PLAY" && e.tags.ATTACHED && e.cardId) {

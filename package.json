@@ -17,7 +17,7 @@
   "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" },
   "build": {
     "appId": "com.ogdashboard.battlegrounds",
-    "files": ["src/app/**", "src/log/**", "src/pack/format.js", "src/sim/**", "src/update/**", "build/bundled.json.gz", "package.json"],
+    "files": ["src/app/**", "src/builds/**", "builds/seed.json", "src/log/**", "src/pack/format.js", "src/sim/**", "src/update/**", "build/bundled.json.gz", "package.json"],
     "directories": { "output": "dist" },
     "win": { "target": "nsis", "icon": "src/app/ui/icon.png" },
     "nsis": { "oneClick": true, "perMachine": false, "artifactName": "OG-Battlegrounds-Setup.${ext}" }

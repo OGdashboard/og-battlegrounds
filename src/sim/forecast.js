@@ -23,7 +23,7 @@ const near = (pack, turn, want, skip) => {
 const grow = (s, f) => ({ ...s, minions: s.minions.map((m) => ({ ...m, atk: Math.max(1, Math.round(m.atk * f)), hp: Math.max(1, Math.round(m.hp * f)) })) });
 
 /** `t` comes from LiveWatcher's tavern event. Null when there is nothing honest to say. */
-export function forecast(t, pack, { n = 1500, skip, ms } = {}) {
+export function forecast(t, pack, { n = 1500, skip, ms, seed = 0 } = {}) {
   if (/DUO/.test(t.type ?? "")) return null;
   const [me, foe] = t.sides, now = near(pack, t.turn, 12, skip), groups = [];
   if (now.length) groups.push(now.slice(0, 40));
@@ -34,7 +34,7 @@ export function forecast(t, pack, { n = 1500, skip, ms } = {}) {
   if (!groups.length) return null;
   const out = { win: 0, tie: 0, loss: 0, kill: 0, die: 0, dealt: 0, taken: 0 };
   for (const l of groups) for (const [i, s] of l.entries()) {
-    const j = judge({ type: t.type, cap: t.cap, sides: [me, { ...s, life: foe.life, tier: foe.tier, ghost: foe.ghost }] }, pack, { n: Math.ceil(n / groups.length / l.length), seed: i + 1, ms: ms && ms / groups.length / l.length });
+    const j = judge({ type: t.type, cap: t.cap, sides: [me, { ...s, life: foe.life, tier: foe.tier, ghost: foe.ghost }] }, pack, { n: Math.ceil(n / groups.length / l.length), seed: seed * 1009 + i + 1, ms: ms && ms / groups.length / l.length });
     for (const k in out) out[k] += j[k] / l.length / groups.length;
     out.canKill = j.canKill; out.canDie = j.canDie; out.ghost = j.ghost;
   }

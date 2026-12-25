@@ -1,7 +1,8 @@
-/** Command line for the workflows: node src/ops/run.js <watch|shepherd|launch|heartbeat|behind|check-live|budget|gate|check-patch|brief> */
+/** Command line for the workflows: node src/ops/run.js <watch|shepherd|launch|builds|heartbeat|behind|check-live|budget|gate|check-patch|brief> */
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { at, fights, json, livePack, put } from "./files.js";
+import { collect } from "./builds.js";
 import { watch } from "./watch.js";
 import { notifier } from "./notify.js";
 import { allowance, allowed, brief, charge } from "./budget.js";
@@ -38,6 +39,9 @@ if (cmd === "watch") {
   const [version, file, url, how] = arg, b = fs.readFileSync(file);
   setNote((how === "replace" ? replace : launch)(json("live/release.json", null), version, { url, sha256: sha(b), size: b.length }));
   out("published", true);
+} else if (cmd === "builds") {
+  const r = await collect({ url: ops.winsUrl, seed: json("builds/seed.json", []), pack: livePack(), state: json("live/builds.json", {}), priv: need("SIGNING_KEY"), write: put, drop: (p) => fs.rmSync(at(p), { force: true }) });
+  put("live/builds.json", r.state); out("did", r.did); out("published", !!r.published);
 } else if (cmd === "heartbeat") {
   // One small public note a day. The website mails you if it ever stops changing.
   const age = (Date.now() - Date.parse(json("live/site/status.json", {}).alive)) / 3600e3, due = !(age < 23);

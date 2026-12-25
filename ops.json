@@ -4,5 +4,6 @@
   "aiPerJobCapUSD": 3,
   "owner": "OGdashboard",
   "repo": "og-battlegrounds",
+  "winsUrl": "https://ogdashboard.com/api/battlegrounds/wins/recent",
   "healthUrl": "https://ogdashboard.com/api/battlegrounds/health"
 }

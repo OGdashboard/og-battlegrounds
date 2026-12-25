@@ -7,8 +7,8 @@ import assert from "node:assert/strict"; import { execFileSync, execSync, spawn 
 import { newKeys, seal, sha } from "../src/pack/format.js"; import { launch, shepherd } from "../src/update/release.js";
 if (!process.env.CI) throw new Error("Only for the build machine");
 
-const PORT = 8099, base = `http://127.0.0.1:${PORT}/`, k = newKeys(), out = fs.mkdtempSync(path.join(os.tmpdir(), "og-")), files = {}, got = [], asked = [];
-http.createServer((q, r) => { asked.push(q.url); if (q.method === "POST") { let b = ""; q.on("data", (d) => (b += d)); return q.on("end", () => { got.push(JSON.parse(b)); r.end("{}"); }); } const f = files[q.url.slice(1).split("?")[0]]; r.statusCode = f ? 200 : 404; r.end(f ?? "no"); }).listen(PORT, "127.0.0.1");
+const PORT = 8099, base = `http://127.0.0.1:${PORT}/`, k = newKeys(), out = fs.mkdtempSync(path.join(os.tmpdir(), "og-")), files = {}, got = [], wins = [], asked = [];
+http.createServer((q, r) => { asked.push(q.url); if (q.method === "POST") { let b = ""; q.on("data", (d) => (b += d)); return q.on("end", () => { (q.url === "/wins" ? wins : got).push(JSON.parse(b)); r.end("{}"); }); } const f = files[q.url.slice(1).split("?")[0]]; r.statusCode = f ? 200 : 404; r.end(f ?? "no"); }).listen(PORT, "127.0.0.1");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), say = (t) => console.log(`\n== ${t}`), ok = (t) => console.log(`   ok: ${t}`);
 const until = async (what, f, secs = 90) => { for (const end = Date.now() + secs * 1000; Date.now() < end; await sleep(500)) { try { const v = await f(); if (v) { ok(what); return v; } } catch { /* not yet */ } } throw new Error(`Never happened: ${what}`); };
 process.on("uncaughtException", (e) => { console.log(e, { boot: json("boot.json"), pref: json("prefs.json"), asked: asked.slice(-15), got }); process.exit(1); });
@@ -16,7 +16,7 @@ process.on("uncaughtException", (e) => { console.log(e, { boot: json("boot.json"
 // ---- three installers: two good ones and one whose window code is broken
 const read = (f) => fs.readFileSync(f, "utf8"), keep = Object.fromEntries(["package.json", "src/app/config.json", "src/app/shell.js"].map((f) => [f, read(f)]));
 fs.mkdirSync("build", { recursive: true }); fs.copyFileSync("live/current.json.gz", "build/bundled.json.gz");
-fs.writeFileSync("src/app/config.json", JSON.stringify({ base, download: base, health: base + "health", seconds: { settle: 8, update: 4, again: 10 }, keys: [k.pub] }));
+fs.writeFileSync("src/app/config.json", JSON.stringify({ base, download: base, health: base + "health", wins: base + "wins", seconds: { settle: 8, update: 4, again: 10 }, keys: [k.pub] }));
 const build = (v) => { fs.writeFileSync("package.json", JSON.stringify({ ...JSON.parse(keep["package.json"]), version: v })); execSync("npx electron-builder --win nsis --publish never", { stdio: ["ignore", "ignore", "inherit"] }); const b = fs.readFileSync("dist/OG-Battlegrounds-Setup.exe"); fs.writeFileSync(path.join(out, `${v}.exe`), b); fs.rmSync("dist", { recursive: true, force: true }); files[`${v}.exe`] = b; return { url: `${base}${v}.exe`, sha256: sha(b), size: b.length }; };
 say("Building three versions");
 const v1 = build("1.0.1"), v2 = build("1.0.2"); fs.writeFileSync("src/app/shell.js", 'throw new Error("broken on purpose");\n'); const v3 = build("1.0.3");
@@ -49,15 +49,26 @@ assert.match(await home.js("document.body.innerText"), /Ready\. Start Hearthston
 picture("window", await home.shot());
 await home.js("document.getElementById('reports').click()"); await until("error counts can be switched on", () => json("prefs.json").reports === true, 10);
 const line = (who, l) => l.map((x) => `D 01:00:00.0000000 ${who}.DebugPrintPower() - ${x}`), ent = (id, card, type, ctrl, x) => [`FULL_ENTITY - Updating [entityName=x id=${id} zone=PLAY] CardID=${card}`, ...Object.entries({ CARDTYPE: type, CONTROLLER: ctrl, ZONE: "PLAY", ...x }).map(([a, b]) => `    tag=${a} value=${b}`)];
-const head = ["CREATE_GAME", "    GameEntity EntityID=1", "    tag=CARDTYPE value=GAME", "    Player EntityID=2 PlayerID=1", "    Player EntityID=3 PlayerID=9", ...ent(10, "HERO_A", "HERO", 1, { HEALTH: 30, PLAYER_TECH_LEVEL: 2, PLAYER_ID: 1 }), ...ent(11, "HERO_B", "HERO", 9, { HEALTH: 30, PLAYER_TECH_LEVEL: 1, PLAYER_ID: 4 }), ...ent(20, "BG20_101", "MINION", 1, { ATK: 5, HEALTH: 5, ZONE_POSITION: 1 }), ...ent(30, "BG20_101", "MINION", 9, { ATK: 3, HEALTH: 4, ZONE_POSITION: 1 }), "TAG_CHANGE Entity=GameEntity tag=TURN value=2"];
+const head = ["CREATE_GAME", "    GameEntity EntityID=1", "    tag=CARDTYPE value=GAME", "    Player EntityID=2 PlayerID=1", "    Player EntityID=3 PlayerID=9", ...ent(10, "HERO_A", "HERO", 1, { HEALTH: 30, PLAYER_TECH_LEVEL: 2, PLAYER_ID: 1 }), ...ent(11, "HERO_B", "HERO", 9, { HEALTH: 30, PLAYER_TECH_LEVEL: 1, PLAYER_ID: 4, PLAYER_LEADERBOARD_PLACE: 2 }), ...ent(20, "BG20_101", "MINION", 1, { ATK: 5, HEALTH: 5, ZONE_POSITION: 1 }), ...ent(30, "BG20_101", "MINION", 9, { ATK: 3, HEALTH: 4, ZONE_POSITION: 1 }), "TAG_CHANGE Entity=GameEntity tag=TURN value=2"];
 const fight = ["TAG_CHANGE Entity=GameEntity tag=2022 value=1", "TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_START"];
 const dir = path.join(logs, "Hearthstone_2026_12_25_00_00_00"), file = path.join(dir, "Power.log"); fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(file, [...line("GameState", head), "D 01:00:00.0000000 GameState.DebugPrintGame() - GameType=GT_BATTLEGROUNDS", ...line("PowerTaskList", head)].join("\r\n") + "\r\n"); await sleep(1500);
 fs.appendFileSync(file, line("GameState", fight).join("\r\n") + "\r\n");
-await until("the strip shows the odds of the fight", async () => /This fight[\s\S]*Win [~<>]?\d+%/.test(await strip.js("document.body.innerText")) && (await strip.js("document.visibilityState")) === "visible", 15);
+await until("the strip shows the odds of the fight", async () => /This fight[\s\S]*Win [<>]?\d+\.\d%/.test(await strip.js("document.body.innerText")) && (await strip.js("document.visibilityState")) === "visible", 15);
 console.log("   " + (await strip.js("document.body.innerText")).replace(/\n+/g, " | ")); picture("strip", await strip.shot());
+const mouse = (x, y) => execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(${x},${y}); [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width`], { encoding: "utf8" });
+const wide = +mouse(5, 500).trim(), listed = () => strip.js("!document.getElementById('f').hidden");
+assert.equal(await listed(), false); mouse(wide >> 1, 25);
+await until("the mouse on the strip opens the list of opponents", listed, 10); assert.match(await strip.js("document.getElementById('f').innerText"), /Tavern 1/); picture("foes", await strip.shot());
+mouse(5, 500); await until("and it closes again", async () => !(await listed()), 10);
 fs.appendFileSync(file, line("PowerTaskList", [...fight, "TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END", "TAG_CHANGE Entity=GameEntity tag=STEP value=FINAL_GAMEOVER"]).join("\r\n") + "\r\n");
 await until("and it is gone after the match", async () => (await strip.js("document.visibilityState")) === "hidden", 15);
+
+say("Builds");
+await home.js("document.getElementById('builds').click()"); let shown; await until("the window opens", async () => (shown = await cdp("builds.html")), 15);
+await until("and shows the winning boards", async () => /Winning board/.test(await shown.js("document.body.innerText")), 15); picture("builds", await shown.shot());
+await shown.js("document.querySelector('.head .go').click()"); await until("a build can be followed", () => typeof json("prefs.json").follow === "string", 10);
+assert.equal(json("prefs.json").share, null); assert.equal(wins.length, 0); ok("nothing is shared without a yes");
 
 say("An update");
 publish({ ...launch(note, "1.0.2", v2), percent: 100 });

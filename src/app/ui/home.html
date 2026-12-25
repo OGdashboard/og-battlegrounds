@@ -19,11 +19,13 @@ button{padding:11px 20px;font:700 16px "Segoe UI",system-ui,sans-serif;color:#1a
 </style></head><body>
 <header><img src="icon.png" alt=""><div><h1>OG Battlegrounds</h1><p id="v"></p></div></header>
 <div id="s" role="status"><p id="t">Starting…</p><button id="pick" hidden>Choose folder</button></div>
-<p id="how">Your odds show at the top of the screen in every match. You can close this window. The app keeps running next to the clock.</p>
+<p id="how">Your odds show at the top of the screen in every match. Move the mouse onto them to see every opponent's tavern tier. You can close this window. The app keeps running next to the clock.</p>
+<div><button id="builds">Builds from winning games</button></div>
 <div>
 <label><input type="checkbox" id="strip"><span>Show odds</span></label>
 <label><input type="checkbox" id="start"><span>Start with Windows</span></label>
 <label><input type="checkbox" id="reports"><span>Send anonymous error counts<small>Helps us pull back a bad update fast. No names, no cards.</small></span></label>
+<label><input type="checkbox" id="share"><span>Share my winning builds<small>Your hero, boards and place, so every player gets better builds. No name.</small></span></label>
 <label id="where" hidden><span>Show odds on</span><select id="screen"></select></label>
 </div>
 <footer><button class="link" id="site">ogdashboard.com</button><span>Not made or endorsed by Blizzard</span></footer>

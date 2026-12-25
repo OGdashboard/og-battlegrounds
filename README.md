@@ -19,6 +19,8 @@ A free, self-updating Hearthstone Battlegrounds helper by Original Gamers LLC. I
 | A few seconds before the first swing | "This fight" odds | Both real boards |
 | After every swing | "Live" odds | What is on screen. The log already holds the result by then; the app never reads it early, and a test proves it |
 
+Point at the strip for every opponent's tavern tier, health and last board you saw.
+
 Each shows win, tie and lose, plus the chance you kill them and the chance you die (tavern tier + tiers left standing, against health + armor, with the early-game damage limit).
 
 ## On the player's PC
@@ -30,6 +32,9 @@ Each shows win, tie and lose, plus the chance you kill them and the chance you d
 | A version that dies twice within a minute of starting | The next start runs only the updater, which goes back to the last good version |
 | An update that can't be installed | Tried twice, then left alone for a week |
 | Error counts | Off until ticked. Then a version number and yes/no answers, at most once a day |
+
+## Builds
+Every top 4 finish is kept on the player's PC as a short record: board per turn, cards played, place (`src/builds`). The Builds window groups them by tribe and shows early cards, final cards, tavern timing and the turn the board took off. Matches already in Hearthstone's log folder are read once. Players who say yes send their records to the website; the hourly job checks them, once a day, and publishes them signed as `live/site/builds.json`. `builds/seed.json` ships with the app.
 
 ## Trust
 An effect counts as confirmed only after it matched at least 3 moments in recorded real fights, with no contradiction. Until then the fight says "Estimate" and names the card. More recorded games (`replays/`) mean fewer estimates.

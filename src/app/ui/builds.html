@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>OG Battlegrounds builds</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:grid;grid-template-columns:270px 1fr;font:500 16px/1.45 "Segoe UI",system-ui,sans-serif;color:#fff7e6;background:#1a0f08;user-select:none}
+nav{padding:22px 16px;background:#2b190c;overflow:auto;display:flex;flex-direction:column;gap:8px}
+h1{margin:0 6px 8px;font-size:24px}main{padding:24px 30px 40px;overflow:auto}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.seg{display:flex;border:2px solid #f6c470;border-radius:8px;overflow:hidden;margin-bottom:8px}.seg button{flex:1;padding:8px 4px;font-weight:600;font-size:15px}.seg [aria-pressed=true]{background:#f6c470;color:#1a0f08}
+.c{text-align:left;padding:11px 14px;border:2px solid transparent;border-radius:10px;background:#0004}.c:hover{background:#0007}.c[aria-current=true]{border-color:#ffce54}
+.c b{display:block;font-size:18px}.c span{display:block;font-size:14px;color:#d9c3a0}.c .fit{color:#8fe08a;font-weight:600}
+.head{display:flex;align-items:center;justify-content:space-between;gap:20px}h2{margin:0;font-size:32px;line-height:1.1}h3{margin:30px 0 10px;font-size:20px;color:#f6c470}
+.sub{margin:4px 0 0;color:#d9c3a0}
+.go{padding:12px 22px;font-weight:700;color:#1a0f08;background:#ffce54;border-radius:8px;white-space:nowrap}.go[aria-pressed=true]{background:#8fe08a}
+.board{display:flex;flex-wrap:wrap;gap:8px}.m{width:122px;padding:9px 10px;border:1px solid #f6c47055;border-radius:8px;background:#2b190c;font-size:14px;line-height:1.25;display:flex;flex-direction:column;justify-content:space-between;min-height:78px}.m.g{border-color:#ffce54;background:#4a3310}
+.m span{font-weight:700;font-variant-numeric:tabular-nums;margin-top:6px}
+ul{list-style:none;margin:0;padding:0}.e li{display:grid;grid-template-columns:74px 1fr auto;gap:12px;padding:8px 0;border-top:1px solid #f6c47026}.e li:first-child{border:0}.e i{font-style:normal;color:#f6c470;font-weight:600}.e small{font-size:14px;color:#d9c3a0}
+.p{margin:0 0 6px}.two{display:grid;grid-template-columns:1fr 1fr;gap:0 36px}
+.games{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.games button{padding:7px 13px;border:2px solid #f6c47066;border-radius:8px;font-size:15px}.games [aria-pressed=true]{border-color:#ffce54;background:#ffce5422}
+.t{display:grid;grid-template-columns:104px 1fr;gap:14px;padding:12px 0;border-top:1px solid #f6c47026}.t b{display:block}.t small{color:#d9c3a0;font-size:14px;display:block}.t.hot{border-left:4px solid #8fe08a;padding-left:12px}
+.t .m{width:104px;min-height:62px;padding:6px 8px;font-size:13px}.t p{margin:8px 0 0;font-size:14px;color:#d9c3a0}
+#ask{margin-bottom:22px;padding:16px 18px;border:2px solid #f6c470;border-radius:12px;display:flex;align-items:center;gap:18px}#ask p{margin:0;flex:1}
+.no{text-decoration:underline;color:#f6c470;font-weight:600;white-space:nowrap}
+:focus-visible{outline:3px solid #fff7e6;outline-offset:2px}[hidden]{display:none!important}
+</style></head><body>
+<nav><h1>Builds</h1><div class="seg"><button id="all">All players</button><button id="mine">My wins</button></div><div id="list" style="display:contents"></div></nav>
+<main><div id="ask" hidden><p>Share your winning games so every player gets better builds? It sends your hero, boards and place. No name.</p><button class="go" id="yes">Share my wins</button><button class="no" id="no">No thanks</button></div><div id="view"></div></main>
+<script src="builds.js"></script></body></html>

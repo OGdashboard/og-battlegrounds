@@ -36,6 +36,10 @@ jobs:
       - id: shepherd
         run: node src/ops/run.js shepherd
         env: { SIGNING_KEY: "${{ secrets.SIGNING_KEY }}" }
+      - name: Shared winning games, once a day
+        run: node src/ops/run.js builds
+        continue-on-error: true
+        env: { SIGNING_KEY: "${{ secrets.SIGNING_KEY }}" }
       - id: beat
         name: Daily heartbeat, and keep GitHub from pausing the schedule
         run: |

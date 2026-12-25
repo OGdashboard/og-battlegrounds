@@ -1,0 +1,5 @@
+{
+  "base": "https://ogdashboard.github.io/og-battlegrounds/",
+  "health": "https://ogdashboard.com/api/battlegrounds/health",
+  "keys": []
+}

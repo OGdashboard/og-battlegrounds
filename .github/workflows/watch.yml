@@ -1,0 +1,67 @@
+name: Patch watcher
+# Every hour: look for a new Hearthstone build, publish its data if every check passes, and move app releases along.
+on:
+  schedule: [{ cron: "23 * * * *" }]
+  workflow_dispatch:
+concurrency: { group: publish, cancel-in-progress: false }
+permissions: {}
+jobs:
+  # Does nothing at all until the owner has approved the first public release in ops.json.
+  ready:
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    outputs: { go: "${{ steps.a.outputs.go }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        run: echo "go=$(node -p "JSON.parse(require('fs').readFileSync('ops.json')).firstReleaseApproved")" >> "$GITHUB_OUTPUT"
+  watch:
+    needs: ready
+    if: needs.ready.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The signing key lives in this environment, which only the main branch may use.
+    environment: release
+    permissions: { contents: write, issues: write, actions: write, pages: write, id-token: write }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm test
+      - id: watch
+        run: node src/ops/run.js watch
+        env: { SIGNING_KEY: "${{ secrets.SIGNING_KEY }}" }
+      - id: shepherd
+        run: node src/ops/run.js shepherd
+        env: { SIGNING_KEY: "${{ secrets.SIGNING_KEY }}" }
+      - id: beat
+        name: Daily heartbeat, and keep GitHub from pausing the schedule
+        run: |
+          last=$(node -p "try{JSON.parse(require('fs').readFileSync('live/site/status.json')).alive}catch{0}")
+          age=$(( ($(date +%s) - $(date -d "$last" +%s 2>/dev/null || echo 0)) / 3600 ))
+          if [ "$age" -ge 23 ]; then
+            node src/ops/run.js heartbeat
+            echo "due=true" >> "$GITHUB_OUTPUT"
+            # GitHub pauses schedules after 60 quiet days. The daily commit below is activity; this also resets the clock.
+            gh workflow enable watch.yml || true
+          fi
+      - name: Save
+        run: |
+          git config user.name "og-battlegrounds"; git config user.email "actions@users.noreply.github.com"
+          git add live
+          git diff --cached --quiet || { git commit -m "${{ steps.watch.outputs.published == 'true' && 'New card data' || 'Status' }}" && git pull --rebase && git push; }
+      # A push made by a workflow does not publish Pages, so it is published here.
+      - id: new
+        run: echo "go=${{ steps.beat.outputs.due == 'true' || steps.watch.outputs.published == 'true' || steps.shepherd.outputs.published == 'true' }}" >> "$GITHUB_OUTPUT"
+      - if: steps.new.outputs.go == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with: { path: live/site }
+      - if: steps.new.outputs.go == 'true'
+        uses: actions/deploy-pages@v4
+      - name: Say so if this keeps failing
+        if: failure()
+        run: |
+          bad=$(gh run list --workflow watch.yml --limit 6 --json conclusion --jq '[.[]|select(.conclusion=="failure")]|length')
+          if [ "$bad" -ge 5 ]; then node -e '
+            import("./src/ops/notify.js").then(({notifier})=>notifier("${{ github.repository_owner }}")({title:"Battlegrounds app: the hourly watcher keeps failing",problem:"The job that looks for new Hearthstone patches has failed several hours in a row. Players keep the last good data.",action:"Open Claude and say: \"The og-battlegrounds patch watcher is failing. Fix it.\""}))'; fi

@@ -1,0 +1,25 @@
+{
+  "name": "og-battlegrounds",
+  "productName": "OG Battlegrounds",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/app/main.js",
+  "description": "Free, self-updating Hearthstone Battlegrounds helper by Original Gamers LLC",
+  "author": "Original Gamers LLC",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/**/*.test.js\"",
+    "replay": "node src/ops/replay.js",
+    "drills": "node src/ops/drills.js",
+    "keys": "node src/ops/keys.js"
+  },
+  "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" },
+  "build": {
+    "appId": "com.ogdashboard.battlegrounds",
+    "files": ["src/app/**", "src/log/**", "src/pack/format.js", "src/sim/**", "src/update/**", "build/bundled.json.gz", "package.json"],
+    "directories": { "output": "dist" },
+    "win": { "target": "nsis", "icon": "src/app/ui/icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "OG-Battlegrounds-Setup.${ext}" }
+  }
+}

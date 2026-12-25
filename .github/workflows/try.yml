@@ -1,0 +1,36 @@
+name: Test installer
+# Builds the Windows installer for the owner to try. Publishes nothing: the file is an artifact of this run only.
+on:
+  push: { branches: [main], paths-ignore: ["live/**", "**.md"] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm test
+      - run: node src/ops/run.js gate
+      - shell: bash
+        run: mkdir -p build && cp live/current.json.gz build/bundled.json.gz
+      - run: npm ci
+      - run: npx electron-builder --win nsis --publish never
+      - name: Install it, start it, and make sure it stays up
+        shell: pwsh
+        run: |
+          Start-Process dist\OG-Battlegrounds-Setup.exe -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'OG Battlegrounds.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'The app was not installed' }
+          $p = Start-Process $exe.FullName -PassThru
+          Start-Sleep 20
+          if ($p.HasExited) { throw "The app stopped by itself (code $($p.ExitCode))" }
+          $prefs = Get-ChildItem $env:APPDATA -Recurse -Depth 2 -Filter prefs.json | Select-Object -First 1
+          if (-not $prefs) { throw 'The app never finished starting' }
+          if (-not (Select-String -Path "$env:LOCALAPPDATA\Blizzard\Hearthstone\log.config" -Pattern 'FilePrinting=true' -Quiet)) { throw 'Hearthstone logging was not switched on' }
+          Write-Host "Running from $($exe.FullName)"
+          Stop-Process -Name 'OG Battlegrounds' -Force
+      - uses: actions/upload-artifact@v4
+        with: { name: OG-Battlegrounds-test-installer, path: dist/OG-Battlegrounds-Setup.exe, if-no-files-found: error, retention-days: 30 }

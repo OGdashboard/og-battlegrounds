@@ -1,0 +1,81 @@
+/**
+ * Stands between the log and the rest of the app. If a patch changes the log, only what depends on it
+ * goes quiet; card library and guides carry on. It tries the looser patterns by itself first.
+ */
+import { FightWatcher } from "./fights.js";
+import { LiveWatcher } from "./live.js";
+
+export const UPDATING = "Updating for the new patch";
+const KEEP = 20000;
+
+export class LogGuard {
+  constructor(spec, on = {}) { this.on = on; this.use(spec); }
+  use(spec) {
+    this.spec = spec;
+    this.features = { fights: true, turns: true, live: !!spec.shown };
+    this.unread = 0;
+    this.lines = []; this.repaired = null; this.fights = 0; this.tried = false;
+    this.w = this.watcher(spec);
+    this.v = this.screen(spec);
+  }
+  /** What is on screen right now. Separate from the fight reader, so one can break without the other. */
+  screen(spec) {
+    if (!spec.shown) return null;
+    const on = this.on, pass = (k) => (f) => { if (this.features.live) on[k]?.(f); };
+    this.shownRe = new RegExp(spec.shown);
+    return new LiveWatcher(spec, { phase: pass("phase"), start: (f) => { this.liveStarts = (this.liveStarts ?? 0) + 1; pass("start")(f); }, live: pass("live"), tavern: pass("tavern") });
+  }
+  /** Caught up with the log: look at the tavern once. */
+  flush() { if (this.features.live) this.v?.flush(); }
+  watcher(spec) {
+    const on = this.on;
+    const w = new FightWatcher(spec, {
+      phase: (p) => { this.phase = p; if (p === "tavern") this.checkFights(); if (!this.features.live) on.phase?.(p); },
+      fight: (f) => { this.fights++; if (this.features.live && this.fights >= 3 && !this.liveStarts) this.off("live", "on-screen lines not followed"); if (this.features.fights) on.fight?.(f); },
+      result: (f) => on.result?.(f),
+    });
+    w.parser.on.turn = (t) => { this.turn = t; if (this.features.turns) on.turn?.(Math.ceil(t / 2)); this.checkFights(); };
+    return w;
+  }
+  feed(line) {
+    if (/CREATE_GAME/.test(line) && /DebugPrintPower|Power/.test(line) && !/PowerTaskList/.test(line)) { this.lines = []; this.fights = 0; this.turn = 0; this.liveStarts = 0; }
+    if (!this.tried && this.lines.length < KEEP) this.lines.push(line);
+    this.w.feed(line);
+    if (this.features.live && line.includes("PowerTaskList")) {
+      this.v.feed(line);
+      if (/PowerTaskList\W*\w*Power(?!List)\w*\W/.test(line) && !this.shownRe.test(line.trimEnd()) && ++this.unread === 200) { if (!this.tried) this.repair(); else this.off("live", "on-screen format changed"); return; }
+    }
+    const s = this.w.parser.stats, unread = s.foreign + (s.power - s.known);
+    if (!this.tried && unread >= 200 && unread > 0.1 * (s.power + s.foreign)) this.repair();
+  }
+  /** Two whole rounds without seeing a single fight means the "fight starts" marker is gone. */
+  checkFights() { if (this.features.fights && (this.turn ?? 0) >= 5 && this.fights === 0) this.off("fights", "no fight seen in two rounds"); }
+  repair() {
+    this.tried = true;
+    const alt = this.spec.alternates ?? {}, max = Math.max(0, ...Object.values(alt).map((l) => l.length));
+    for (let i = 0; i < max; i++) {
+      const spec = { ...this.spec, ...Object.fromEntries(Object.entries(alt).filter(([, l]) => l[i]).map(([k, l]) => [k, l[i]])) };
+      const quiet = new FightWatcher(spec);
+      for (const l of this.lines) quiet.feed(l);
+      const s = quiet.parser.stats;
+      if (s.power >= 100 && s.known / s.power > 0.98 && s.foreign < 0.02 * s.power) {
+        this.w = this.watcher(spec); this.v = this.screen(spec); this.unread = 0;
+        const lines = this.lines; this.lines = [];
+        for (const l of lines) { this.w.feed(l); this.v?.feed(l); }
+        this.repaired = i + 1;
+        this.on.repaired?.(this.repaired);
+        return true;
+      }
+    }
+    this.off("fights", "log format changed"); this.off("turns", "log format changed"); this.off("live", "log format changed");
+    return false;
+  }
+  off(name, why) {
+    if (!this.features[name]) return;
+    this.features[name] = false;
+    // Losing the on-screen stream alone still leaves odds at the start of each fight, so no notice is needed.
+    this.on.broken?.({ quiet: name === "live", feature: name, message: UPDATING, why, shape: shape(this.w.parser.recent) });
+  }
+}
+/** The outline of lines we could not read, with every name, number and card blanked. Safe to report. */
+export const shape = (lines) => [...new Set(lines.slice(0, 200).map((l) => l.replace(/\[[^\]]*\]/g, "[..]").replace(/(Entity|Name|name)=.*?(?= \w+=|$)/g, "$1=*").replace(/\d+/g, "0").replace(/value=\S+/g, "value=*").replace(/[^\x20-\x7e]/g, "?").slice(0, 120)))].slice(0, 5);

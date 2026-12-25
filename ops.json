@@ -1,0 +1,8 @@
+{
+  "firstReleaseApproved": false,
+  "aiMonthlyCapUSD": 0,
+  "aiPerJobCapUSD": 3,
+  "owner": "OGdashboard",
+  "repo": "og-battlegrounds",
+  "healthUrl": "https://ogdashboard.com/api/battlegrounds/health"
+}

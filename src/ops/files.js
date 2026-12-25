@@ -1,0 +1,10 @@
+import fs from "node:fs";
+import path from "node:path";
+import { gunzipSync } from "node:zlib";
+import { fileURLToPath } from "node:url";
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+export const at = (...p) => path.join(ROOT, ...p);
+export const json = (p, d) => { try { return JSON.parse(fs.readFileSync(at(p), "utf8")); } catch (e) { if (d !== undefined && e.code === "ENOENT") return d; throw e; } };
+export const put = (p, v) => { fs.mkdirSync(path.dirname(at(p)), { recursive: true }); fs.writeFileSync(at(p), typeof v === "string" || Buffer.isBuffer(v) ? v : JSON.stringify(v, null, 2) + "\n"); };
+export const fights = () => fs.readdirSync(at("replays")).filter((f) => f.endsWith(".json.gz")).sort().flatMap((f) => JSON.parse(gunzipSync(fs.readFileSync(at("replays", f)))));
+export const livePack = () => (fs.existsSync(at("live/current.json.gz")) ? JSON.parse(gunzipSync(fs.readFileSync(at("live/current.json.gz")))) : null);

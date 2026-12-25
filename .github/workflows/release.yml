@@ -1,0 +1,52 @@
+name: App release
+# Builds the Windows installer and starts it at 5% of players. The hourly watcher takes it from there.
+on:
+  workflow_dispatch:
+concurrency: { group: publish, cancel-in-progress: false }
+permissions: {}
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions: { contents: read }
+    outputs: { version: "${{ steps.v.outputs.version }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm test
+      - run: node src/ops/run.js gate
+      - name: Approved, and signed by us
+        run: node -e "const r=f=>JSON.parse(require('fs').readFileSync(f));if(!r('ops.json').firstReleaseApproved)throw 'Not approved in ops.json';if(!r('src/app/config.json').keys.length)throw 'No signing keys yet: npm run keys'"
+      - id: v
+        shell: bash
+        run: |
+          v="1.0.${{ github.run_number }}"; npm pkg set version=$v
+          cp live/current.json.gz build/bundled.json.gz
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - run: npx electron-builder --win nsis --publish never
+      - uses: actions/upload-artifact@v4
+        with: { name: setup, path: dist/OG-Battlegrounds-Setup.exe, if-no-files-found: error }
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    permissions: { contents: write, pages: write, id-token: write }
+    env: { GH_TOKEN: "${{ github.token }}", V: "${{ needs.build.outputs.version }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: setup, path: build }
+      - run: |
+          node -e 'if(!JSON.parse(require("fs").readFileSync("ops.json")).firstReleaseApproved)throw new Error("Not approved in ops.json")'
+          gh release create "v$V" build/OG-Battlegrounds-Setup.exe --title "OG Battlegrounds $V" --generate-notes
+          node src/ops/run.js launch "$V" build/OG-Battlegrounds-Setup.exe "https://github.com/${{ github.repository }}/releases/download/v$V/OG-Battlegrounds-Setup.exe"
+        env: { SIGNING_KEY: "${{ secrets.SIGNING_KEY }}" }
+      - run: |
+          git config user.name "og-battlegrounds"; git config user.email "actions@users.noreply.github.com"
+          git add live && git commit -m "Release $V to the first players" && git pull --rebase && git push
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: live/site }
+      - uses: actions/deploy-pages@v4

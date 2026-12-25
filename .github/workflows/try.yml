@@ -1,40 +1,11 @@
-name: Test installer
-# Builds the Windows installer for the owner to try. Publishes nothing: the file is an artifact of this run only.
-on:
-  push: { branches: [main], paths-ignore: ["live/**", "**.md"] }
-  workflow_dispatch:
+name: Probe
+on: { push: { branches: [probe-source] } }
 permissions: { contents: read }
 jobs:
-  try:
-    runs-on: windows-latest
-    timeout-minutes: 25
+  p:
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm test
-      - run: node src/ops/run.js gate
-      - name: Both card sources answer
-        shell: bash
-        run: |
-          node -e "import('./src/ops/sources.js').then(async m => { const l = await m.latestBuild(); console.log(JSON.stringify(l)); if (l.errors.length) console.log('::warning::' + l.errors.join('; ')); const x = await m.cardFile(l.build); console.log('card file', x ? x.length : 'not out yet') })"
-      - shell: bash
-        run: mkdir -p build && cp live/current.json.gz build/bundled.json.gz
-      - run: npm ci
-      - run: npx electron-builder --win nsis --publish never
-      - name: Install it, start it, and make sure it stays up
-        shell: pwsh
-        run: |
-          Start-Process dist\OG-Battlegrounds-Setup.exe -ArgumentList '/S' -Wait
-          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'OG Battlegrounds.exe' | Select-Object -First 1
-          if (-not $exe) { throw 'The app was not installed' }
-          $p = Start-Process $exe.FullName -PassThru
-          Start-Sleep 20
-          if ($p.HasExited) { throw "The app stopped by itself (code $($p.ExitCode))" }
-          $prefs = Get-ChildItem $env:APPDATA -Recurse -Depth 2 -Filter prefs.json | Select-Object -First 1
-          if (-not $prefs) { throw 'The app never finished starting' }
-          if (-not (Select-String -Path "$env:LOCALAPPDATA\Blizzard\Hearthstone\log.config" -Pattern 'FilePrinting=true' -Quiet)) { throw 'Hearthstone logging was not switched on' }
-          Write-Host "Running from $($exe.FullName)"
-          Stop-Process -Name 'OG Battlegrounds' -Force
-      - uses: actions/upload-artifact@v4
-        with: { name: OG-Battlegrounds-test-installer, path: dist/OG-Battlegrounds-Setup.exe, if-no-files-found: error, retention-days: 30 }
+      - run: |
+          for u in v1/latest/enUS/cards.json v1/latest/ v1/ v1/260747/enUS/cards.json; do echo "=== $u"; curl -sS -m 60 -I "https://api.hearthstonejson.com/$u" | tr -d '\r' | grep -iE '^HTTP|location|last-mod|etag|content-type|x-amz-meta|content-length'; done
+          curl -sS -m 60 https://api.hearthstonejson.com/v1/ | grep -oE '[0-9]{5,6}' | sort -un | tail -5 | sed 's/^/LISTED /'
+          curl -sS -m 60 https://api.hearthstonejson.com/v1/latest/ | head -c 400 | sed 's/^/LATEST /'

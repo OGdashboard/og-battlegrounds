@@ -15,5 +15,6 @@
       "sha256": "9fa3860efbb9d8946e1cc15945eb316b05ae3d66125ea95a82fcfaa45ad19fa4",
       "size": 121860206
     }
-  }
+  },
+  "door": "1.0.5"
 }

@@ -18,7 +18,8 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   const pref = { install: randomUUID(), reports: false, strip: true, ...readJson(files.pref) }, save = () => writeJson(files.pref, pref);
   if (pref.tries?.to === version) delete pref.tries; // the update worked
   save();
-  for (const f of fs.readdirSync(dir)) if (/^setup-.*\.exe(\.tmp)?$/.test(f)) fs.rmSync(path.join(dir, f), { force: true });
+  // Old installers. The one that just started us may still be closing, and Windows then won't let go of it: the next start gets it.
+  try { for (const f of fs.readdirSync(dir)) if (/^setup-.*\.exe(\.tmp)?$/.test(f)) try { fs.rmSync(path.join(dir, f), { force: true }); } catch { /* in use */ } } catch { /* unreadable */ }
 
   const core = new Core({ logs: process.env.OGBG_LOGS ?? null, dir: path.join(dir, "data"), base: cfg.base, keys: cfg.keys, alive: isRunning, bundled: () => JSON.parse(gunzipSync(fs.readFileSync(path.join(root, "build/bundled.json.gz")))) });
 

@@ -10,7 +10,8 @@ if (!process.env.CI) throw new Error("Only for the build machine");
 const PORT = 8099, base = `http://127.0.0.1:${PORT}/`, k = newKeys(), out = fs.mkdtempSync(path.join(os.tmpdir(), "og-")), files = {}, got = [], asked = [];
 http.createServer((q, r) => { asked.push(q.url); if (q.method === "POST") { let b = ""; q.on("data", (d) => (b += d)); return q.on("end", () => { got.push(JSON.parse(b)); r.end("{}"); }); } const f = files[q.url.slice(1).split("?")[0]]; r.statusCode = f ? 200 : 404; r.end(f ?? "no"); }).listen(PORT, "127.0.0.1");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), say = (t) => console.log(`\n== ${t}`), ok = (t) => console.log(`   ok: ${t}`);
-const until = async (what, f, secs = 90) => { for (const end = Date.now() + secs * 1000; Date.now() < end; await sleep(500)) { try { const v = await f(); if (v) { ok(what); return v; } } catch { /* not yet */ } } console.log({ boot: json("boot.json"), pref: json("prefs.json"), asked: asked.slice(-12), got }); throw new Error(`Never happened: ${what}`); };
+const until = async (what, f, secs = 90) => { for (const end = Date.now() + secs * 1000; Date.now() < end; await sleep(500)) { try { const v = await f(); if (v) { ok(what); return v; } } catch { /* not yet */ } } throw new Error(`Never happened: ${what}`); };
+process.on("uncaughtException", (e) => { console.log(e, { boot: json("boot.json"), pref: json("prefs.json"), asked: asked.slice(-15), got }); process.exit(1); });
 
 // ---- three installers: two good ones and one whose window code is broken
 const read = (f) => fs.readFileSync(f, "utf8"), keep = Object.fromEntries(["package.json", "src/app/config.json", "src/app/shell.js"].map((f) => [f, read(f)]));
@@ -43,7 +44,7 @@ assert.match(read(path.join(process.env.LOCALAPPDATA, "Blizzard/Hearthstone/log.
 
 say("Its window and the odds strip");
 const cdp = async (name) => { const p = (await (await fetch("http://127.0.0.1:9333/json")).json()).find((x) => x.url.includes(name)), ws = new WebSocket(p.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r)); let id = 0; const wait = new Map(); ws.onmessage = (m) => { const x = JSON.parse(m.data); wait.get(x.id)?.(x.result); }; const send = (method, params = {}) => new Promise((r) => { wait.set(++id, r); ws.send(JSON.stringify({ id, method, params })); }); return { js: async (e) => (await send("Runtime.evaluate", { expression: e, returnByValue: true })).result.value, shot: async () => (await Promise.race([send("Page.captureScreenshot", { format: "jpeg", quality: 60 }), sleep(5000)]))?.data }; };
-const home = await cdp("home.html"), strip = await cdp("overlay.html"), picture = (name, b) => b && console.log(`::notice title=picture-${name}::${b}`);
+const home = await cdp("home.html"), strip = await cdp("overlay.html"), picture = (name, b) => b?.match(/.{1,3000}/g).forEach((x) => console.log(`PIC ${name} ${x}`));
 assert.match(await home.js("document.body.innerText"), /Ready\. Start Hearthstone/); ok("the window says it is ready");
 picture("window", await home.shot());
 await home.js("document.getElementById('reports').click()"); await until("error counts can be switched on", () => json("prefs.json").reports === true, 10);
@@ -61,7 +62,7 @@ await until("and it is gone after the match", async () => (await strip.js("docum
 say("An update");
 publish({ ...launch(note, "1.0.2", v2), percent: 100 });
 await until("1.0.2 installs itself and runs", on("1.0.2"), 150);
-assert.equal(json("prefs.json").tries, undefined); assert.equal(json("prefs.json").reports, true); ok("settings survive");
+assert.equal(json("prefs.json").tries, undefined); assert.equal(json("prefs.json").bad, undefined); assert.equal(json("boot.json").falls, undefined); ok("at the first try, without a stumble"); assert.equal(json("prefs.json").reports, true); ok("settings survive");
 
 say("An update that was tampered with");
 const bad = Buffer.from(files["1.0.3.exe"]); bad[bad.length >> 1] ^= 1; files["1.0.9.exe"] = bad;

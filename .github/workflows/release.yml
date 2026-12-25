@@ -16,7 +16,8 @@ jobs:
       - run: npm test
       - run: node src/ops/run.js gate
       - name: Approved, and signed by us
-        run: node -e "const r=f=>JSON.parse(require('fs').readFileSync(f));if(!r('ops.json').firstReleaseApproved)throw 'Not approved in ops.json';if(!r('src/app/config.json').keys.length)throw 'No signing keys yet: npm run keys'"
+        run: |
+          node -e "const r=f=>JSON.parse(require('fs').readFileSync(f));if(!r('ops.json').firstReleaseApproved)throw 'Not approved in ops.json';if(!r('src/app/config.json').keys.length)throw 'No signing keys yet: npm run keys'"
       - id: v
         shell: bash
         run: |

@@ -1,14 +1,19 @@
 {
-  "version": "1.0.3",
+  "version": "1.0.5",
   "stable": "1.0.3",
-  "percent": 100,
-  "since": "2026-12-25T05:32:41.095Z",
+  "percent": 5,
+  "since": "2026-12-25T06:42:10.128Z",
   "pulled": [],
   "files": {
     "1.0.3": {
       "url": "https://github.com/OGdashboard/og-battlegrounds/releases/download/v1.0.3/OG-Battlegrounds-Setup.exe",
       "sha256": "37b8bd42e2cbd1ea7788130505a1d1265215d49236eb5d494f99437a40259f4d",
       "size": 121838713
+    },
+    "1.0.5": {
+      "url": "https://github.com/OGdashboard/og-battlegrounds/releases/download/v1.0.5/OG-Battlegrounds-Setup.exe",
+      "sha256": "9fa3860efbb9d8946e1cc15945eb316b05ae3d66125ea95a82fcfaa45ad19fa4",
+      "size": 121860206
     }
   }
 }

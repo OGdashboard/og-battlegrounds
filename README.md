@@ -9,6 +9,7 @@ A free, self-updating Hearthstone Battlegrounds helper by Original Gamers LLC. I
 | New patches | `.github/workflows/watch.yml`, hourly |
 | App versions | `.github/workflows/release.yml`, then 5%, 25%, 100% by the hourly job |
 | AI-written effects | `.github/workflows/effects.yml`, off while `aiMonthlyCapUSD` in `ops.json` is 0 |
+| Proof on Windows | `test/windows.mjs`, run before every release: install, a match, an update, a tampered update, a rollback, a version that won't start |
 | Kill switch | Actions tab, Patch watcher, Disable workflow. Players keep the last good data |
 
 ## What the player sees
@@ -20,13 +21,20 @@ A free, self-updating Hearthstone Battlegrounds helper by Original Gamers LLC. I
 
 Each shows win, tie and lose, plus the chance you kill them and the chance you die (tavern tier + tiers left standing, against health + armor, with the early-game damage limit).
 
+## On the player's PC
+| Situation | What the app does |
+|---|---|
+| First start | Finds Hearthstone, switches on its log, lifts the 10 MB limit on that log (`client.config`), says if the game needs one restart |
+| Duos | Shows no odds. Two-player fights are not worked out |
+| The game was patched and the new card data is not out yet | Every fight is an estimate |
+| A version that dies twice within a minute of starting | The next start runs only the updater, which goes back to the last good version |
+| An update that can't be installed | Tried twice, then left alone for a week |
+| Error counts | Off until ticked. Then a version number and yes/no answers, at most once a day |
+
 ## Trust
 An effect counts as confirmed only after it matched at least 3 moments in recorded real fights, with no contradiction. Until then the fight says "Estimate" and names the card. More recorded games (`replays/`) mean fewer estimates.
 
-## First release, once
-1. Create the public repo `OGdashboard/og-battlegrounds` and push this folder.
-2. `npm run keys`. Put `SIGNING_KEY` in Settings > Environments > `release` (allow only the `main` branch). Store the spare offline. Delete the text file. Commit `src/app/config.json`.
-3. Settings > Pages > Source: GitHub Actions. Settings > Actions > allow Actions to create pull requests. Add the label `needs-you`.
-4. Set `firstReleaseApproved` to `true` in `ops.json`. Run "Patch watcher", then "App release".
+## Releasing the app
+Actions tab, App release, Run workflow. It proves the app on Windows first and starts at 5% of players. Tick the box only to replace a version nobody should stay on.
 
 `npm test` runs the tests. `npm run drills -- <old CardDefs> <new CardDefs> <Power.log>` runs the failure drills.

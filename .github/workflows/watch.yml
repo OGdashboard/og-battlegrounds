@@ -3,7 +3,6 @@ name: Patch watcher
 on:
   schedule: [{ cron: "23 * * * *" }]
   workflow_dispatch:
-concurrency: { group: publish, cancel-in-progress: false }
 permissions: {}
 jobs:
   # Does nothing at all until the owner has approved the first public release in ops.json.
@@ -19,13 +18,15 @@ jobs:
     needs: ready
     if: needs.ready.outputs.go == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    concurrency: { group: publish, cancel-in-progress: false }
     # The signing key lives in this environment, which only the main branch may use.
     environment: release
     permissions: { contents: write, issues: write, actions: write, pages: write, id-token: write }
     env: { GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm test
@@ -38,14 +39,9 @@ jobs:
       - id: beat
         name: Daily heartbeat, and keep GitHub from pausing the schedule
         run: |
-          last=$(node -p "try{JSON.parse(require('fs').readFileSync('live/site/status.json')).alive}catch{0}")
-          age=$(( ($(date +%s) - $(date -d "$last" +%s 2>/dev/null || echo 0)) / 3600 ))
-          if [ "$age" -ge 23 ]; then
-            node src/ops/run.js heartbeat
-            echo "due=true" >> "$GITHUB_OUTPUT"
-            # GitHub pauses schedules after 60 quiet days. The daily commit below is activity; this also resets the clock.
-            gh workflow enable watch.yml || true
-          fi
+          node src/ops/run.js heartbeat
+          # GitHub pauses schedules after 60 quiet days. The daily commit below is activity; this also resets the clock.
+          gh workflow enable watch.yml || true
       - name: Save
         run: |
           git config user.name "og-battlegrounds"; git config user.email "actions@users.noreply.github.com"
@@ -53,12 +49,15 @@ jobs:
           git diff --cached --quiet || { git commit -m "${{ steps.watch.outputs.published == 'true' && 'New card data' || 'Status' }}" && git pull --rebase && git push; }
       # A push made by a workflow does not publish Pages, so it is published here.
       - id: new
-        run: echo "go=${{ steps.beat.outputs.due == 'true' || steps.watch.outputs.published == 'true' || steps.shepherd.outputs.published == 'true' }}" >> "$GITHUB_OUTPUT"
+        run: node src/ops/run.js behind
       - if: steps.new.outputs.go == 'true'
         uses: actions/upload-pages-artifact@v3
         with: { path: live/site }
       - if: steps.new.outputs.go == 'true'
         uses: actions/deploy-pages@v4
+      - if: steps.new.outputs.go == 'true'
+        name: Fetch what players get and check it with the app's own keys
+        run: node src/ops/run.js check-live
       - name: Say so if this keeps failing
         if: failure()
         run: |

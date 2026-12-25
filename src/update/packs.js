@@ -43,8 +43,10 @@ export class PackStore {
   }
   /** Returns "current", "ready" (waiting for the match to end), "updated" or "kept" (problem: old pack stays). */
   async check() {
+    this.asked = Date.now();
     try {
       const text = (await this.get("latest.json", 64e3)).toString(), note = open("pack", text, this.keys);
+      this.checked = Date.now(); // the source answered and is ours
       // The number only ever goes up, so an old pack can't be replayed. A real rollback is published under a new number.
       if (note.seq <= Math.max(this.note?.seq ?? 0, this.state.refused ?? 0)) return "current";
       if (!/^[\w.-]+\.pack$/.test(note.file)) throw new Error("bad file name");

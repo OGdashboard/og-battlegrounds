@@ -1,20 +1,24 @@
 name: App release
-# Builds the Windows installer and starts it at 5% of players. The hourly watcher takes it from there.
+# Proves the app on Windows, builds the installer, tries that exact file, then starts it at 5% of players. The hourly watcher takes it from there.
 on:
   workflow_dispatch:
-concurrency: { group: publish, cancel-in-progress: false }
+    inputs:
+      replace: { description: "Give this version to everyone at once and pull every older one. Only when the version out there must not stay", type: boolean, default: false }
 permissions: {}
 jobs:
+  prove:
+    permissions: { contents: read }
+    uses: ./.github/workflows/try.yml
   build:
+    needs: prove
     runs-on: windows-latest
+    timeout-minutes: 25
     permissions: { contents: read }
     outputs: { version: "${{ steps.v.outputs.version }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm test
-      - run: node src/ops/run.js gate
       - name: Approved, and signed by us
         run: |
           node -e "const r=f=>JSON.parse(require('fs').readFileSync(f));if(!r('ops.json').firstReleaseApproved)throw 'Not approved in ops.json';if(!r('src/app/config.json').keys.length)throw 'No signing keys yet: npm run keys'"
@@ -26,28 +30,47 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - run: npm ci
       - run: npx electron-builder --win nsis --publish never
+      - name: Install this exact file, start it, and make sure it stays up
+        shell: pwsh
+        run: |
+          Start-Process dist\OG-Battlegrounds-Setup.exe -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'OG Battlegrounds.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'The app was not installed' }
+          $p = Start-Process $exe.FullName -PassThru
+          Start-Sleep 75
+          if ($p.HasExited) { throw "The app stopped by itself (code $($p.ExitCode))" }
+          $boot = Get-Content "$env:APPDATA\OG Battlegrounds\boot.json" | ConvertFrom-Json
+          Write-Host ($boot | ConvertTo-Json -Compress)
+          if ($boot.version -ne '${{ steps.v.outputs.version }}' -or -not $boot.settled) { throw 'The app never settled' }
+          Stop-Process -Name 'OG Battlegrounds' -Force
       - uses: actions/upload-artifact@v4
         with: { name: setup, path: dist/OG-Battlegrounds-Setup.exe, if-no-files-found: error }
   publish:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # One at a time with the hourly watcher, so neither publishes over the other.
+    concurrency: { group: publish, cancel-in-progress: false }
     environment: release
     permissions: { contents: write, pages: write, id-token: write }
     env: { GH_TOKEN: "${{ github.token }}", V: "${{ needs.build.outputs.version }}" }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/download-artifact@v4
         with: { name: setup, path: build }
       - run: |
           node -e 'if(!JSON.parse(require("fs").readFileSync("ops.json")).firstReleaseApproved)throw new Error("Not approved in ops.json")'
-          gh release create "v$V" build/OG-Battlegrounds-Setup.exe --title "OG Battlegrounds $V" --generate-notes
-          node src/ops/run.js launch "$V" build/OG-Battlegrounds-Setup.exe "https://github.com/${{ github.repository }}/releases/download/v$V/OG-Battlegrounds-Setup.exe"
+          gh release create "v$V" build/OG-Battlegrounds-Setup.exe --target "$GITHUB_SHA" --title "OG Battlegrounds $V" --generate-notes
+          node src/ops/run.js launch "$V" build/OG-Battlegrounds-Setup.exe "https://github.com/${{ github.repository }}/releases/download/v$V/OG-Battlegrounds-Setup.exe" "${{ inputs.replace && 'replace' || '' }}"
         env: { SIGNING_KEY: "${{ secrets.SIGNING_KEY }}" }
       - run: |
           git config user.name "og-battlegrounds"; git config user.email "actions@users.noreply.github.com"
-          git add live && git commit -m "Release $V to the first players" && git pull --rebase && git push
+          git add live && git commit -m "Release $V" && git pull --rebase && git push
       - uses: actions/upload-pages-artifact@v3
         with: { path: live/site }
       - uses: actions/deploy-pages@v4
+      - name: Fetch what players get and check it with the app's own keys
+        run: node src/ops/run.js check-live installer

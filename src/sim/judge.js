@@ -35,6 +35,8 @@ export function doubts(fight, pack) {
     if ((s.secrets ?? []).includes("BG_OldGod") && s.minions.filter((m) => pack.cards[m.card]?.races?.includes("Aberration")).length) add("BG_OldGod", "Deity");
   });
   for (const [k, id] of listen) if (emit.has(k)) add(id, "can wake up mid-fight");
+  // The game was patched after this card data was made: any card may have changed.
+  if (fight.ahead) out.set("patch", { id: "patch", name: "This new patch", why: "card data is on its way" });
   return [...out.values()];
 }
 

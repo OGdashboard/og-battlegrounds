@@ -1,14 +1,15 @@
-/** Command line for the workflows: node src/ops/run.js <watch|shepherd|launch|heartbeat|budget|gate|check-patch|brief> */
+/** Command line for the workflows: node src/ops/run.js <watch|shepherd|launch|heartbeat|behind|check-live|budget|gate|check-patch|brief> */
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
-import { fights, json, livePack, put } from "./files.js";
+import { at, fights, json, livePack, put } from "./files.js";
 import { watch } from "./watch.js";
 import { notifier } from "./notify.js";
 import { allowance, allowed, brief, charge } from "./budget.js";
 import { gates } from "../pack/build.js";
 import { verify } from "../sim/verify.js";
-import { launch, shepherd } from "../update/release.js";
-import { seal, sha } from "../pack/format.js";
+import { launch, replace, shepherd } from "../update/release.js";
+import { open, seal, sha, unpack } from "../pack/format.js";
+import { selfTest } from "../update/packs.js";
 
 const ops = json("ops.json"), [cmd, ...arg] = process.argv.slice(2);
 const out = (k, v) => { console.log(`${k}: ${v}`); if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${String(v).replace(/\n/g, " ")}\n`); };
@@ -34,12 +35,35 @@ if (cmd === "watch") {
   out("did", r.did); out("published", !!(r.moved || r.stopped));
 } else if (cmd === "launch") {
   if (!ops.firstReleaseApproved) throw new Error("The first public release has not been approved in ops.json.");
-  const [version, file, url] = arg, b = fs.readFileSync(file);
-  setNote(launch(json("live/release.json", null), version, { url, sha256: sha(b), size: b.length }));
+  const [version, file, url, how] = arg, b = fs.readFileSync(file);
+  setNote((how === "replace" ? replace : launch)(json("live/release.json", null), version, { url, sha256: sha(b), size: b.length }));
   out("published", true);
 } else if (cmd === "heartbeat") {
   // One small public note a day. The website mails you if it ever stops changing.
-  put("live/site/status.json", { alive: new Date().toISOString(), build: json("live/state.json", {}).build ?? null });
+  const age = (Date.now() - Date.parse(json("live/site/status.json", {}).alive)) / 3600e3, due = !(age < 23);
+  if (due) put("live/site/status.json", { alive: new Date().toISOString(), build: json("live/state.json", {}).build ?? null });
+  out("due", due);
+} else if (cmd === "behind") {
+  // Is what players get still what this repository says? If a publish got lost on the way, the next hour notices here and sends it again.
+  const { base } = json("src/app/config.json"), dir = at("live/site"), list = fs.readdirSync(dir).filter((f) => f.endsWith(".json"));
+  const same = await Promise.all(list.map(async (f) => { try { const r = await fetch(new URL(`${f}?${Date.now()}`, base), { cache: "no-store", signal: AbortSignal.timeout(30000) }); return r.ok && sha(Buffer.from(await r.arrayBuffer())) === sha(fs.readFileSync(`${dir}/${f}`)); } catch { return false; } }));
+  out("go", same.includes(false));
+} else if (cmd === "check-live") {
+  // What players' apps will get: fetched from the real address and checked with the app's own keys. GitHub needs a few minutes to pass a change on.
+  const { base, keys } = json("src/app/config.json"), get = async (u) => { const r = await fetch(new URL(u, base), { cache: "no-store", signal: AbortSignal.timeout(300000) }); if (!r.ok) throw new Error(`${u}: ${r.status}`); return Buffer.from(await r.arrayBuffer()); };
+  const seq = json("live/state.json", {}).seq, want = json("live/release.json", null);
+  for (const end = Date.now() + 10 * 60e3; ; await new Promise((r) => setTimeout(r, 20000))) try {
+    const p = open("pack", String(await get(`latest.json?${Date.now()}`)), keys);
+    if (p.seq !== seq) throw new Error(`card data is still number ${p.seq}, not ${seq}`);
+    selfTest(unpack(await get(p.file), p)); console.log(`card data: build ${p.build}, number ${p.seq}, good`);
+    if (want) {
+      const n = open("release", String(await get(`release.json?${Date.now()}`)), keys);
+      if (n.since !== want.since) throw new Error("the app release note is still the old one");
+      console.log(`app: stable ${n.stable}, newest ${n.version} at ${n.percent}%`);
+      if (arg[0] === "installer") { const f = n.files[n.version], b = await get(f.url); if (b.length !== f.size || sha(b) !== f.sha256) throw new Error("the installer does not match its note"); console.log(`installer ${n.version}: ${b.length} bytes, good`); }
+    }
+    break;
+  } catch (e) { if (Date.now() > end) throw e; console.log(`not yet: ${e.message}`); }
 } else if (cmd === "gate") {
   const p = livePack();
   if (!p) out("ok", true); else {

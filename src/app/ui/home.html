@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>OG Battlegrounds</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'self'">
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:26px 28px;min-height:100vh;display:flex;flex-direction:column;gap:20px;font:500 17px/1.4 "Segoe UI",system-ui,sans-serif;color:#fff7e6;background:linear-gradient(#42260f,#1a0f08 60%);user-select:none}
+header{display:flex;align-items:center;gap:14px}header img{width:52px;height:52px}h1{margin:0;font-size:26px;line-height:1.1}header p{margin:2px 0 0;font-size:14px;color:#d9c3a0}
+#s{padding:18px 20px;border:2px solid #8fe08a;border-radius:12px;background:#0006}#s[data-tone=warn]{border-color:#ffce54}
+#t{margin:0;font-size:19px;font-weight:600}#s button{margin-top:14px}
+#how{margin:0;color:#f0dfc2}
+label{display:flex;align-items:flex-start;gap:14px;padding:11px 0;border-top:1px solid #f6c47033;cursor:pointer}label:first-child{border:0}
+label small{display:block;font-size:14px;color:#d9c3a0}
+input{appearance:none;flex:none;margin:2px 0 0;width:24px;height:24px;border:2px solid #f6c470;border-radius:6px;background:#0006;cursor:pointer}
+input:checked{background:#ffce54 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231a0f08' stroke-width='3.5'%3E%3Cpath d='M5 12.5 10 17.5 19 7'/%3E%3C/svg%3E")}
+select{margin-left:auto;padding:7px 10px;font:inherit;color:inherit;background:#1a0f08;border:2px solid #f6c470;border-radius:8px}
+button{padding:11px 20px;font:700 16px "Segoe UI",system-ui,sans-serif;color:#1a0f08;background:#ffce54;border:0;border-radius:8px;cursor:pointer}button:hover{filter:brightness(1.08)}
+.link{padding:0;color:#f6c470;background:none;text-decoration:underline;font-weight:600}
+:focus-visible{outline:3px solid #fff7e6;outline-offset:2px}footer{margin-top:auto;display:flex;justify-content:space-between;align-items:center;font-size:14px;color:#d9c3a0}
+[hidden]{display:none!important}
+</style></head><body>
+<header><img src="icon.png" alt=""><div><h1>OG Battlegrounds</h1><p id="v"></p></div></header>
+<div id="s" role="status"><p id="t">Starting…</p><button id="pick" hidden>Choose folder</button></div>
+<p id="how">Your odds show at the top of the screen in every match. You can close this window. The app keeps running next to the clock.</p>
+<div>
+<label><input type="checkbox" id="strip"><span>Show odds</span></label>
+<label><input type="checkbox" id="start"><span>Start with Windows</span></label>
+<label><input type="checkbox" id="reports"><span>Send anonymous error counts<small>Helps us pull back a bad update fast. No names, no cards.</small></span></label>
+<label id="where" hidden><span>Show odds on</span><select id="screen"></select></label>
+</div>
+<footer><button class="link" id="site">ogdashboard.com</button><span>Not made or endorsed by Blizzard</span></footer>
+<script src="home.js"></script></body></html>

@@ -1,6 +1,12 @@
 {
   "base": "https://ogdashboard.github.io/og-battlegrounds/",
+  "download": "https://github.com/OGdashboard/og-battlegrounds/releases/download/",
   "health": "https://ogdashboard.com/api/battlegrounds/health",
+  "seconds": {
+    "settle": 60,
+    "update": 60,
+    "again": 10800
+  },
   "keys": [
     "MCowBQYDK2VwAyEADuaNFrHKB1WoVSaCKUumKPJl/YM1WkoBsZo38w1pGKc=",
     "MCowBQYDK2VwAyEA6CxfVAbma23FGMuc0G2cLVVE/L72uvvkc2FBCN1bX6Y="

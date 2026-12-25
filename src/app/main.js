@@ -1,62 +1,68 @@
-/** Windows shell: a click-through strip over Hearthstone, and a tray icon. Everything clever lives in core.js. */
-import { app, BrowserWindow, Menu, Tray, nativeImage, screen } from "electron";
+/**
+ * Starts the app, and gets a broken version back on its feet. Small on purpose: this file must never be what breaks.
+ *
+ * Two starts in a row that die within a minute mean this version does not work on this PC. The next start then runs
+ * only the updater, which goes back to the last good version. Nobody has to press anything.
+ */
+import { app, crashReporter, dialog } from "electron";
 import fs from "node:fs";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
-import { spawn } from "node:child_process";
-import { gunzipSync } from "node:zlib";
-import { fileURLToPath } from "node:url";
-import { Core, enableLog } from "./core.js";
-import { appUpdate } from "./updater.js";
-import { HOURS } from "../update/packs.js";
+import { readJson, writeJson } from "./disk.js";
+import { liftLimit } from "./game.js";
 
-const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, "../..");
-const cfg = JSON.parse(fs.readFileSync(path.join(here, "config.json"), "utf8"));
-if (!app.requestSingleInstanceLock()) app.quit();
+const cfg = JSON.parse(fs.readFileSync(new URL("config.json", import.meta.url), "utf8"));
+const dir = app.getPath("userData"), version = app.getVersion(), files = { boot: path.join(dir, "boot.json"), pref: path.join(dir, "prefs.json") };
+// Windows-level crashes leave a small file on this PC, so the next start knows. Nothing is uploaded.
+crashReporter.start({ uploadToServer: false });
 
-app.whenReady().then(() => {
-  const dir = app.getPath("userData"), prefFile = path.join(dir, "prefs.json");
-  let pref = {}; try { pref = JSON.parse(fs.readFileSync(prefFile, "utf8")); } catch { /* new */ }
-  pref = { install: randomUUID(), reports: false, ...pref };
-  const save = () => fs.writeFileSync(prefFile, JSON.stringify(pref)); save();
-  const game = pref.game ?? "C:\\Program Files (x86)\\Hearthstone";
-  const restart = process.platform === "win32" && enableLog(path.join(process.env.LOCALAPPDATA, "Blizzard/Hearthstone/log.config"));
+if (app.requestSingleInstanceLock()) start();
+else {
+  // Already running: that copy shows its window. If this one was started as administrator, it can write where the other could not.
+  const { game } = readJson(files.pref);
+  if (game) liftLimit(game);
+  app.quit();
+}
 
-  const core = new Core({ logs: process.env.OGBG_LOGS ?? path.join(game, "Logs"), dir: path.join(dir, "data"), base: cfg.base, keys: cfg.keys, bundled: () => JSON.parse(gunzipSync(fs.readFileSync(path.join(root, "build/bundled.json.gz")))) });
-  const { width } = screen.getPrimaryDisplay().workAreaSize;
-  const win = new BrowserWindow({ width: 640, height: 132, x: Math.round(width / 2 - 320), y: 0, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, show: false, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(here, "preload.cjs") } });
-  win.setAlwaysOnTop(true, "screen-saver"); win.setIgnoreMouseEvents(true);
-  win.loadFile(path.join(here, "ui/overlay.html"));
-  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  const show = (v) => { win.webContents.send("view", v); const on = !!(v.odds || v.notice); if (on && !win.isVisible()) win.showInactive(); else if (!on && win.isVisible()) win.hide(); };
-  win.webContents.on("did-finish-load", () => { if (restart) core.set({ notice: "Restart Hearthstone once to finish setup" }); show(core.view); });
-  core.on("view", show);
-  core.start();
+async function start() {
+  const boot = readJson(files.boot), keep = (x) => writeJson(files.boot, Object.assign(boot, x));
+  const cut = boot.version && boot.ended === false, young = cut && !boot.settled, dumped = dumps();
+  // Real evidence only: gone in the first minute, or Windows wrote a crash file. A PC being switched off is not a crash.
+  if (young || (cut && dumped)) boot.crash = { version: boot.version };
+  const died = young && boot.version === version ? (boot.died ?? 0) + 1 : 0;
+  keep({ version, at: Date.now(), ended: false, settled: false, died });
+  setTimeout(() => keep({ settled: true, died: 0 }), cfg.seconds.settle * 1000);
+  const end = () => keep({ ended: true, settled: true, died: 0 });
+  app.on("before-quit", end);
 
-  let ready = null;
-  const update = async () => {
-    try { const r = await appUpdate({ base: cfg.base, keys: cfg.keys, install: pref.install, version: app.getVersion(), dir, seen: pref.seen ?? 0 }); if (r?.seen) { pref.seen = r.seen; save(); } if (r?.file) ready = r; } catch { /* next time */ }
-    if (ready && !core.inMatch) { spawn(ready.file, ["/S", "--updated", "--force-run"], { detached: true, stdio: "ignore" }).unref(); app.quit(); }
+  let up = false;
+  const fail = (e) => {
+    const now = Date.now(), falls = (boot.falls ?? []).filter((t) => now - t < 3600e3);
+    keep({ falls: [...falls, now], crash: { version }, why: String(e?.stack ?? e).slice(0, 800) });
+    if (falls.length < 5) { app.relaunch({ args: ["--hidden"] }); return app.exit(1); }
+    if (up) return; // still standing after several restarts this hour: carry on rather than blink on and off
+    dialog.showErrorBox("OG Battlegrounds", "The app can't start right now. It looks for a repair by itself the next time you open it. You can also download it again at ogdashboard.com.");
+    app.exit(1);
   };
-  if (app.isPackaged) { setTimeout(update, 60e3); setInterval(update, 3 * HOURS); core.on("view", (v) => { if (ready && v.phase === "over") update(); }); }
+  process.on("uncaughtException", fail);
+  try {
+    await app.whenReady();
+    if (died >= 2) {
+      const { rescue } = await import("./updater.js");
+      if (await rescue({ cfg, dir, files, version }).catch(() => false)) return app.quit();
+      keep({ died: 1 }); // nothing better on offer yet, so give this version another try
+    }
+    const { open } = await import("./shell.js");
+    await open({ cfg, dir, files, version, boot, keep, end });
+    up = true;
+  } catch (e) { fail(e); }
+}
 
-  // Off unless the player ticks the box. Counts only: no names, no cards, no log lines, no lasting id.
-  const report = () => { if (!pref.reports) return; const b = core.counts; core.counts = { sessions: 0, crashes: 0, simErrors: 0, logBroken: 0 }; fetch(cfg.health, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: app.getVersion(), ...b }) }).catch(() => {}); };
-  if (pref.running) core.counts.crashes = 1; // last time ended without saying goodbye
-  pref.running = true; save();
-  setTimeout(report, 30e3); setInterval(report, 6 * HOURS);
-  app.on("before-quit", () => { pref.running = false; save(); });
-
-  const tray = new Tray(nativeImage.createFromPath(path.join(here, "ui/icon.png")));
-  const menu = () => tray.setContextMenu(Menu.buildFromTemplate([
-    { label: `OG Battlegrounds ${app.getVersion()}`, enabled: false },
-    { label: `Card data: build ${core.store.pack.build}`, enabled: false },
-    { type: "separator" },
-    { label: "Send anonymous error counts", type: "checkbox", checked: pref.reports, click: (i) => { pref.reports = i.checked; save(); } },
-    { label: "Start with Windows", type: "checkbox", checked: app.getLoginItemSettings().openAtLogin, click: (i) => app.setLoginItemSettings({ openAtLogin: i.checked }) },
-    { label: "Quit", click: () => app.quit() },
-  ]));
-  menu(); core.on("pack", menu);
-  tray.setToolTip("OG Battlegrounds");
-});
-app.on("window-all-closed", () => {});
+/** Crash files Windows left since last time. They are read by nobody, so they are counted and deleted. */
+function dumps() {
+  let n = 0;
+  try {
+    const d = app.getPath("crashDumps");
+    for (const f of fs.readdirSync(d, { recursive: true })) if (String(f).endsWith(".dmp")) { n++; fs.rmSync(path.join(d, String(f)), { force: true }); }
+  } catch { /* none */ }
+  return n;
+}

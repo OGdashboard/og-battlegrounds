@@ -9,5 +9,5 @@ og.onView((v) => {
     put("#o .w", "Win " + w.win); put("#o .t", "Tie " + w.tie); put("#o .l", "Lose " + w.lose);
     put("#k .w", w.kill === null ? "Ghost, can't be killed" : "You kill " + w.kill); put("#k .l", "You die " + w.die);
   }
-  put("#n", o ? w.note : v.notice);
+  put("#n", o ? w.note || v.notice : v.notice);
 });

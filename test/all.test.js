@@ -1,6 +1,6 @@
 import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { compileCard } from "../src/sim/compile.js"; import { Fight, simulate, prepare } from "../src/sim/engine.js"; import { doubts, judge, label, words } from "../src/sim/judge.js"; import { scoreboard } from "../src/sim/verify.js";
-import { newKeys, open, seal } from "../src/pack/format.js"; import { plain } from "../src/pack/cards.js"; import { decide, launch, shepherd } from "../src/update/release.js"; import { allowance, allowed, brief } from "../src/ops/budget.js"; import { appUpdate } from "../src/app/updater.js"; import { enableLog } from "../src/app/core.js"; import { LogGuard, shape } from "../src/log/guard.js"; import { LOG } from "../src/log/patterns.js"; import { forecast } from "../src/sim/forecast.js"; import { watch } from "../src/ops/watch.js"; import { fights, livePack } from "../src/ops/files.js";
+import { newKeys, open, seal } from "../src/pack/format.js"; import { plain } from "../src/pack/cards.js"; import { decide, launch, replace, shepherd } from "../src/update/release.js"; import { allowance, allowed, brief } from "../src/ops/budget.js"; import { appUpdate, hand, rescue, skips, tried } from "../src/app/updater.js"; import { enableLog, findGame, liftLimit, listed, unlimited } from "../src/app/game.js"; import { report } from "../src/app/health.js"; import { Core, lastGame } from "../src/app/core.js"; import { EventEmitter } from "node:events"; import { LogGuard, shape } from "../src/log/guard.js"; import { LOG } from "../src/log/patterns.js"; import { forecast } from "../src/sim/forecast.js"; import { watch } from "../src/ops/watch.js"; import { fights, livePack } from "../src/ops/files.js";
 
 const cards = { A: { id: "A", name: "A", type: "minion", races: ["Beast"], tier: 1 }, U: { id: "U", name: "U", type: "minion", races: ["Undead"], tier: 1 }, T: { id: "T", name: "T", type: "minion", races: ["Beast"], tier: 1, atk: 2, hp: 3, kw: ["taunt"] } };
 const pk = (fx = {}) => ({ cards, fx: Object.fromEntries(Object.entries(fx).map(([k, v]) => [k, { fx: [].concat(v) }])), verified: {} });
@@ -31,7 +31,9 @@ test("unverified template means estimate", () => { const p = { cards, fx: { A: {
 test("signatures", () => { const a = newKeys(), b = newKeys(), s = seal("pack", { seq: 1 }, a.priv); assert.equal(open("pack", s, [b.pub, a.pub]).seq, 1); assert.throws(() => open("pack", s, [b.pub])); assert.throws(() => open("release", s, [a.pub])); });
 test("an app update must match its fingerprint", async () => {
   const k = newKeys(), n = launch(null, "1.1.0", { url: "https://github.com/x/setup.exe", sha256: "00", size: 3 }), f = async (u) => ({ ok: true, text: async () => seal("release", n, k.priv), arrayBuffer: async () => Buffer.from("abc") });
-  await assert.rejects(appUpdate({ base: "https://x/", keys: [k.pub], install: "i", version: "1.0.0", dir: os.tmpdir(), fetch: f }), /does not match/);
+  const o = { base: "https://x/", download: "https://github.com/x/", keys: [k.pub], install: "i", version: "1.0.0", dir: fs.mkdtempSync(path.join(os.tmpdir(), "up-")), fetch: f };
+  await assert.rejects(appUpdate(o), /does not match/); assert.deepEqual(fs.readdirSync(o.dir), []);
+  assert.equal((await appUpdate({ ...o, download: "https://elsewhere/" })).file, undefined);
 });
 test("quiet release still moves, a crashing one stops", () => { const t = Date.parse("2027-01-01"), n = launch({ stable: "1.0.0", files: {} }, "1.1.0", {}, t); assert.equal(shepherd(n, {}, t + 48 * 36e5).note.percent, 5); assert.equal(shepherd(n, {}, t + 73 * 36e5).note.percent, 25); assert.ok(shepherd(n, { "1.1.0": { sessions: 5, crashes: 3, simErrors: 0 } }, t).stopped); assert.equal(decide({ install: "a", version: "1.0.0" }, { ...n, percent: 0 }), null); });
 
@@ -85,3 +87,77 @@ test("the newest build is read from HearthstoneJSON's list, and either source al
   assert.deepEqual((await latestBuild(f("none"))).found, { hsjson: 260747, hsdata: 258741 });
   assert.equal((await latestBuild(f("hearthstonejson"))).build, 258741); assert.equal((await latestBuild(f("githubusercontent"))).build, 260747);
 });
+
+// ---- the app on a player's PC
+const tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), n));
+test("Hearthstone's log limit is lifted without touching other settings", () => {
+  const want = "FileSizeLimit.Int=-1";
+  assert.equal(unlimited(""), `[Log]\n${want}\n`);
+  assert.equal(unlimited("[Aurora]\r\nVersion.Int=1"), `[Aurora]\r\nVersion.Int=1\r\n[Log]\r\n${want}\r\n`);
+  assert.equal(unlimited("[Log]\nA=1\nFileSizeLimit.Int = 10000\n[B]\nFileSizeLimit.Int=5"), `[Log]\nA=1\n${want}\n[B]\nFileSizeLimit.Int=5`);
+  assert.equal(unlimited("\uFEFF[log]\nA=1"), `\uFEFF[log]\n${want}\nA=1`);
+  for (const t of ["", "[Log]\nFileSizeLimit.Int=9\n", "[X]\nY=1"]) assert.equal(unlimited(unlimited(t)), unlimited(t));
+  const d = tmp("hs-"); assert.equal(liftLimit(d), "changed"); assert.equal(liftLimit(d), "fine"); assert.equal(liftLimit(path.join(d, "gone")), "locked");
+});
+test("finds the game: saved choice, Windows, Battle.net's list, then the usual places", async () => {
+  const at = (...ok) => ({ look: (d) => ok.includes(d), ask: async () => "", data: "/nowhere" });
+  assert.equal(await findGame("E:\\HS", at("E:\\HS")), "E:\\HS");
+  assert.equal(await findGame(undefined, { ...at("D:\\Games & more\\Hearthstone"), ask: async (c, a) => (/WOW6432Node/.test(a[1]) ? "\r\nHKEY\r\n    InstallLocation    REG_SZ    D:\\Games & more\\Hearthstone\\\r\n\r\n" : null) }), "D:\\Games & more\\Hearthstone");
+  assert.equal(await findGame(undefined, at("G:\\Hearthstone")), "G:\\Hearthstone"); assert.equal(await findGame(undefined, at()), null);
+  assert.deepEqual(listed("\u0012\u0004wtcg\u001a\u0020D:/Игры/Hearthstone\u0012\u0002us x C:/Program Files (x86)/Hearthstone\u0000 E:/Hearthstone/Data"), ["D:\\Игры\\Hearthstone", "C:\\Program Files (x86)\\Hearthstone"]);
+});
+test("a version that will not start here is left for the good one, and not taken again", async () => {
+  const k = newKeys(), exe = Buffer.from("setup"), sha = (await import("../src/pack/format.js")).sha, dir = tmp("res-"), files = { pref: path.join(dir, "prefs.json") };
+  const f1 = { url: "https://github.com/x/a", sha256: sha(exe), size: exe.length };
+  let n = { ...launch(launch(null, "1.0.0", f1), "1.1.0", f1), percent: 100 };
+  const fetch = async (u) => ({ ok: true, text: async () => seal("release", n, k.priv), arrayBuffer: async () => exe }), ran = [];
+  const run = (file) => { ran.push(path.basename(file)); const p = new EventEmitter(); p.unref = () => {}; setImmediate(() => p.emit("spawn")); return p; };
+  const cfg = { base: "https://x/", download: "https://github.com/x/", keys: [k.pub] };
+  assert.equal(await rescue({ cfg, dir, files, version: "1.1.0", run, fetch }), true); assert.deepEqual(ran, ["setup-1.0.0.exe"]);
+  const pref = JSON.parse(fs.readFileSync(files.pref)); assert.deepEqual(pref.bad, ["1.1.0"]);
+  assert.equal(decide({ install: "i", version: "1.0.0", skip: skips(pref) }, n), null); // back on 1.0.0: stays there
+  n = { ...launch(n, "1.2.0", f1), percent: 0 }; assert.equal(decide({ install: "i", version: "1.0.0", skip: ["1.1.0"], rescue: true }, n).to, "1.2.0"); // even the stable one dying takes the next fix
+  n = launch(null, "1.0.0", f1); fs.rmSync(files.pref); assert.equal(await rescue({ cfg, dir, files, version: "1.0.0", run, fetch }), false);
+});
+test("an installer that keeps failing is given a week off, and one swapped on disk is never run", async () => {
+  const p = {}; tried(p, "1.1.0", 0); assert.deepEqual(skips(p, 1), []); tried(p, "1.1.0", 5); assert.deepEqual(skips(p, 6), ["1.1.0"]); assert.deepEqual(skips(p, 8 * 864e5), []);
+  const file = path.join(tmp("sw-"), "s.exe"); fs.writeFileSync(file, "evil"); assert.equal(await hand({ file, want: { sha256: "00", size: 4 } }, () => assert.fail("ran it")), false);
+});
+test("counts: off by default, yes or no only, once a day each", async () => {
+  const sent = [], fetch = async (_, o) => { sent.push(JSON.parse(o.body)); return { ok: true }; }, a = { counts: { simErrors: 4, logBroken: 0 }, boot: { crash: { version: "1.0.0" } }, version: "1.0.1", url: "https://x/", save() {}, fetch, day: "2027-01-01" };
+  assert.deepEqual(await report({ ...a, pref: { reports: false } }), []); assert.equal(sent.length, 0);
+  const pref = { reports: true }; await report({ ...a, pref }); await report({ ...a, pref });
+  assert.deepEqual(sent, [{ version: "1.0.1", sessions: 1, crashes: 0, simErrors: 1, logBroken: 0 }, { version: "1.0.0", sessions: 0, crashes: 1, simErrors: 0, logBroken: 0 }]);
+  await report({ ...a, pref, boot: {}, counts: {}, day: "2027-01-02" }); assert.equal(sent.length, 3);
+});
+test("a new version nobody reports from is stopped; few users alone are no reason", () => {
+  const t = Date.parse("2027-01-01"), n = { ...launch({ stable: "1.0.0", files: {} }, "1.1.0", {}, t), percent: 25 }, base = { sessions: 200, crashes: 0, simErrors: 0 }, day3 = t + 73 * 36e5;
+  assert.match(shepherd(n, { "1.0.0": { ...base, recent: 60 } }, day3).did, /no sign of life/); assert.ok(shepherd(n, { "1.0.0": { ...base, recent: 10 } }, day3).moved);
+});
+test("replacing a release sends every older version to the new one at once", () => { const a = launch(null, "1.0.3", { url: "a" }), n = replace(a, "1.0.4", { url: "b" }); assert.deepEqual([n.stable, n.percent, n.pulled, Object.keys(n.files)], ["1.0.4", 100, ["1.0.3"], ["1.0.4"]]); assert.equal(decide({ install: "i", version: "1.0.3" }, n).to, "1.0.4"); });
+test("release notes stay small", () => { let n = launch(null, "1.0.0", { url: "0" }); for (let i = 1; i < 400; i++) { const m = launch(n, `1.0.${i}`, { url: String(i) }); n = { ...m, pulled: [...m.pulled, `1.0.${i}`] }; } assert.ok(Object.keys(n.files).length === 2 && JSON.stringify(n).length < 3000); });
+
+// A whole match as the log tells it, with real cards, so the app's core can be run the way players run it.
+const session = (type, build, { over = true } = {}) => {
+  const g = (x) => `D 01:00:00.0000000 GameState.DebugPrintGame() - ${x}`, all = mini(10).map((x) => x.replace("CardID=A", "CardID=BG20_101"));
+  // As the game writes it: the start in both streams, then the whole fight at once, then the fight again as it is shown.
+  const cut = all.findIndex((x) => x.includes("tag=2022")), [early, shown] = ["GameState", "PowerTaskList"].map((w) => [as(w, all.slice(0, cut)), as(w, all.slice(cut))]);
+  return [...early[0], g(`BuildNumber=${build}`), g(`GameType=${type}`), ...shown[0], ...early[1], ...shown[1], ...(over ? as("PowerTaskList", ["TAG_CHANGE Entity=GameEntity tag=STEP value=FINAL_GAMEOVER"]) : [])];
+};
+const live = (over = {}) => { const root = tmp("core-"), pack = { ...livePack(), ...over.pack }, dir = path.join(root, "logs/Hearthstone_2026_01_01_00_00_00"), file = path.join(dir, "Power.log"); fs.mkdirSync(dir, { recursive: true });
+  const core = new Core({ logs: path.join(root, "logs"), dir: path.join(root, "data"), base: "http://127.0.0.1:1/", keys: [], bundled: () => pack, sims: 400, alive: over.alive }), seen = []; core.on("view", (v) => seen.push({ ...v })); return { core, seen, file, add: (l) => fs.appendFileSync(file, l.join("\n") + "\n"), end: () => core.stop() }; };
+const haveCards = !!livePack()?.cards.BG20_101;
+test("odds show during a match and are gone after it", { skip: !haveCards }, () => { const a = live(); fs.writeFileSync(a.file, "x\n"); a.core.poll(); const l = session("GT_BATTLEGROUNDS", "1"), cut = l.findIndex((x) => /PowerTaskList.*BLOCK_START BlockType=DEATHS/.test(x)); a.add(l.slice(0, cut + 1)); a.core.poll(); assert.ok(a.core.view.odds && a.core.inMatch); a.add(l.slice(cut + 1)); a.core.poll(); assert.equal(a.core.view.odds, null); assert.equal(a.core.inMatch, false); a.end(); });
+test("Duos never gets a number", { skip: !haveCards }, () => { const a = live(); fs.writeFileSync(a.file, "x\n"); a.core.poll(); for (const l of session("GT_BATTLEGROUNDS_DUO", "1")) { a.add([l]); a.core.poll(); } assert.ok(a.seen.every((v) => !v.odds)); assert.ok(a.seen.some((v) => v.notice === "No odds in Duos yet")); a.end(); });
+test("a game newer than the card data: every fight is an estimate until the new data lands, or days pass without any", { skip: !haveCards }, () => {
+  const a = live(), run = () => { a.core.file = undefined; a.core.settled = false; a.core.looked = 0; a.seen.length = 0; const l = session("GT_BATTLEGROUNDS", "999999"), cut = l.findIndex((x) => /PowerTaskList.*BLOCK_START BlockType=DEATHS/.test(x)); fs.writeFileSync(a.file, "x\n"); a.core.poll(); a.add(l.slice(0, cut + 1)); a.core.poll(); return a.core.view.odds; };
+  assert.match(run().text.note, /^Estimate\. This new patch/);
+  a.core.store.state.ahead.since -= 97 * 36e5; a.core.store.checked = Date.now(); assert.ok(!/new patch/.test(run().text.note)); a.end();
+});
+test("last night's log is left alone until it grows, then only its newest match is read", { skip: !haveCards }, () => {
+  const a = live(), l = session("GT_BATTLEGROUNDS", "1", { over: false }); a.add([...l, ...l]); a.core.poll(); a.core.poll(); assert.equal(a.seen.length, 0); assert.equal(a.core.pos, 0);
+  a.add(["D 01:00:00.0000000 PowerTaskList.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=TURN value=3"]); a.core.poll(); assert.ok(a.core.inMatch); a.end();
+  const fd = fs.openSync(a.file, "r"), size = fs.fstatSync(fd).size, one = Buffer.byteLength(l.join("\n") + "\n"); for (const step of [300, 1000, 4 << 20]) assert.equal(lastGame(fd, size, step), one, String(step)); assert.equal(lastGame(fd, 0), 0); fs.closeSync(fd);
+});
+test("odds do not hang over a closed game", { skip: !haveCards }, async () => { const a = live({ alive: async () => false }); fs.writeFileSync(a.file, "x\n"); a.core.poll(); const l = session("GT_BATTLEGROUNDS", "1"), cut = l.findIndex((x) => /PowerTaskList.*BLOCK_START BlockType=DEATHS/.test(x)); a.add(l.slice(0, cut + 1)); a.core.poll(); assert.ok(a.core.view.odds); a.core.last -= 21000; a.core.poll(); await new Promise((r) => setImmediate(r)); assert.equal(a.core.view.odds, null); assert.equal(a.core.inMatch, false); a.end(); });
+test("a notice goes away by itself, and a log Hearthstone cut off is said plainly", () => { const a = live({ pack: livePack() ?? {} }); a.core.set({ notice: "hi" }); a.core.said -= 21000; a.core.poll(); assert.equal(a.core.view.notice, null); fs.writeFileSync(a.file, "x\n"); a.core.looked = 0; a.core.poll(); a.add(["D 01:00:00.0000000 Truncating log, which has reached the size limit of 10000KB"]); a.core.poll(); a.core.last -= 31000; a.core.poll(); assert.match(a.core.view.notice, /Restart Hearthstone/); a.add(["D 01:00:01.0000000 more"]); a.core.poll(); assert.equal(a.core.cut, false); a.end(); });

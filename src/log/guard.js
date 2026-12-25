@@ -21,7 +21,9 @@ export class LogGuard {
   /** What is on screen right now. Separate from the fight reader, so one can break without the other. */
   screen(spec) {
     if (!spec.shown) return null;
-    const on = this.on, pass = (k) => (f) => { if (this.features.live) on[k]?.(f); };
+    // Only the other stream says which mode this is and which build of the game is running.
+    const on = this.on, about = (f) => (typeof f === "object" ? { ...f, type: this.w.parser.gameType, build: this.w.parser.build } : f);
+    const pass = (k) => (f) => { if (this.features.live) on[k]?.(about(f)); };
     this.shownRe = new RegExp(spec.shown);
     return new LiveWatcher(spec, { phase: pass("phase"), start: (f) => { this.liveStarts = (this.liveStarts ?? 0) + 1; pass("start")(f); }, live: pass("live"), tavern: pass("tavern") });
   }

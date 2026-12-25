@@ -78,3 +78,10 @@ test("live odds follow the screen and never peek at the result the log already h
   assert.deepEqual(a[0].sides.map((s) => s.minions.map((x) => x.hp)), [[1], [2]]); assert.equal(a[0].resume.turn, 1); assert.equal(a[0].sides[0].life, 2);
 });
 test("forecasts say they are forecasts, and use boards of that turn", () => { const p = livePack(); if (!p?.typical) return; const j = forecast({ turn: 6, cap: 10, sides: [{ ...hero(20, 3), minions: [] }, { ...hero(5, 3), minions: [] }] }, p, { n: 300 }); assert.match(words(j).note, /^Forecast from typical turn 6/); assert.ok(j.loss > 0.9 && words(j).lose === "~95%"); });
+test("the newest build is read from HearthstoneJSON's list, and either source alone is enough", async () => {
+  const { latestBuild } = await import("../src/ops/sources.js");
+  const page = '<a href="//api.hearthstonejson.com/v1/">x</a><br><a href="https://api.hearthstonejson.com/v1/258741/">258741</a><a href="./260747/">260747</a> 999999 files', xml = '<CardDefs build="258741">';
+  const f = (down) => async (u) => { if (u.includes(down)) throw new Error("down"); return { ok: true, url: u, text: async () => (/hearthstonejson/.test(u) ? page : xml) }; };
+  assert.deepEqual((await latestBuild(f("none"))).found, { hsjson: 260747, hsdata: 258741 });
+  assert.equal((await latestBuild(f("hearthstonejson"))).build, 258741); assert.equal((await latestBuild(f("githubusercontent"))).build, 260747);
+});

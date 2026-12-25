@@ -26,10 +26,13 @@ export class LogGuard {
     const on = this.on, about = (f) => (f && typeof f === "object" && !Array.isArray(f) ? { ...f, type: this.w.parser.gameType, build: this.w.parser.build } : f);
     const pass = (k) => (f) => { if (this.features.live) on[k]?.(about(f)); };
     this.shownRe = new RegExp(spec.shown);
-    const rec = new Recorder();
-    return new LiveWatcher(spec, { phase: pass("phase"), game: () => rec.reset(), play: (x) => rec.play(x.card, x.turn), foes: pass("foes"), shop: pass("shop"), over: (end) => { const r = rec.done(about(end)); if (this.features.live) on.run?.(r); },
-      start: (f) => { rec.fight(f); this.liveStarts = (this.liveStarts ?? 0) + 1; pass("start")(f); }, live: pass("live"), tavern: pass("tavern") });
+    // A new match while the last one never ended: Hearthstone was closed or lost its connection.
+    const rec = (this.rec = new Recorder());
+    return new LiveWatcher(spec, { phase: pass("phase"), game: () => { this.cutOff(); rec.reset(); }, play: (x) => rec.play(x.card, x.turn), foes: pass("foes"), shop: pass("shop"), over: (end) => { const r = rec.done(about(end)); if (this.features.live) { on.game?.(rec.game(about(end))); on.run?.(r); } rec.reset(); },
+      start: (f) => { rec.fight(about(f)); this.liveStarts = (this.liveStarts ?? 0) + 1; pass("start")(f); }, live: pass("live"), tavern: pass("tavern") });
   }
+  /** The match stops here without an ending. What was seen of it still goes in the game log. */
+  cutOff() { const g = this.rec?.game(); if (g && this.features.live) this.on.game?.(g); }
   /** Caught up with the log: look at the tavern once. */
   flush() { if (this.features.live) this.v?.flush(); }
   watcher(spec) {
@@ -37,7 +40,7 @@ export class LogGuard {
     const w = new FightWatcher(spec, {
       phase: (p) => { this.phase = p; if (p === "tavern") this.checkFights(); if (!this.features.live) on.phase?.(p); },
       fight: (f) => { this.fights++; if (this.features.live && this.fights >= 3 && !this.liveStarts) this.off("live", "on-screen lines not followed"); if (this.features.fights) on.fight?.(f); },
-      result: (f) => on.result?.(f),
+      result: (f) => { this.rec?.results.push(f.result); on.result?.(f); },
     });
     w.parser.on.turn = (t) => { this.turn = t; if (this.features.turns) on.turn?.(Math.ceil(t / 2)); this.checkFights(); };
     return w;

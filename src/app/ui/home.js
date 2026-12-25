@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id);
 for (const id of ["strip", "start", "reports", "share"]) $(id).onchange = (e) => og.do(id, e.target.checked);
 $("screen").onchange = (e) => og.do("screen", e.target.value);
-for (const id of ["pick", "site", "builds"]) $(id).onclick = () => og.do(id);
+for (const id of ["pick", "site", "builds", "games"]) $(id).onclick = () => og.do(id);
 og.onState((s) => {
   $("v").textContent = `Version ${s.version} · card data ${s.build}`;
   $("s").dataset.tone = s.tone; $("t").textContent = s.text; $("pick").hidden = s.action !== "pick";

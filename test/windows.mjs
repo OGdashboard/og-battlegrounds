@@ -64,6 +64,11 @@ mouse(5, 500); await until("and it closes again", async () => !(await listed()),
 fs.appendFileSync(file, line("PowerTaskList", [...fight, "TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END", "TAG_CHANGE Entity=GameEntity tag=STEP value=FINAL_GAMEOVER"]).join("\r\n") + "\r\n");
 await until("and it is gone after the match", async () => (await strip.js("document.visibilityState")) === "hidden", 15);
 
+say("Game log");
+await until("the finished match is written down", () => json("data/games.json")?.games?.length === 1, 10);
+await home.js("document.getElementById('games').click()"); let logged; await until("its window opens", async () => (logged = await cdp("games.html")), 15);
+await until("and shows this session", async () => /This session[\s\S]*1 game/.test(await logged.js("document.body.innerText")), 15); picture("games", await logged.shot());
+
 say("Builds");
 await home.js("document.getElementById('builds').click()"); let shown; await until("the window opens", async () => (shown = await cdp("builds.html")), 15);
 await until("and shows the winning boards", async () => /Winning board/.test(await shown.js("document.body.innerText")), 15); picture("builds", await shown.shot());

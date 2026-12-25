@@ -9,6 +9,7 @@ import { Core } from "./core.js";
 import { readJson, writeJson } from "./disk.js";
 import { enableLog, findGame, isRunning, liftLimit, nearGame } from "./game.js";
 import { present } from "../builds/view.js";
+import { sessions } from "../builds/games.js";
 import { share } from "../builds/share.js";
 import { report } from "./health.js";
 import { appUpdate, hand, skips, tried } from "./updater.js";
@@ -85,13 +86,26 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
     win.loadFile(path.join(here, "ui/builds.html"));
   };
   const builds = () => { if (win) try { win.webContents.send("state", { who, share: pref.share, follow: pref.follow, ...present(core.lib.comps(core.store.pack, who), core.store.pack, core.fits()) }); } catch (e) { core.emit("note", e.message); } };
+  let log = null; // the game log's window
+  const openGames = () => {
+    if (log) { if (log.isMinimized()) log.restore(); return log.focus(); }
+    log = new BrowserWindow({ width: 940, height: 720, minWidth: 820, minHeight: 420, show: false, title: "OG Battlegrounds game log", icon: path.join(here, "ui/icon.png"), backgroundColor: "#1a0f08", autoHideMenuBar: true, webPreferences: { ...locked, preload: path.join(here, "ui/home.cjs") } });
+    log.removeMenu(); revive(log);
+    log.webContents.on("will-navigate", (e) => e.preventDefault());
+    log.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    log.once("ready-to-show", () => log.show());
+    log.webContents.on("did-finish-load", games);
+    log.on("closed", () => { log = null; });
+    log.loadFile(path.join(here, "ui/games.html"));
+  };
+  const games = () => { if (log) try { log.webContents.send("state", { sessions: sessions(core.lib.games.list, core.store.pack) }); } catch (e) { core.emit("note", e.message); } };
   const give = async () => { try { await share({ pref, lib: core.lib, url: cfg.wins }); } catch { /* next hour */ } };
 
   // ---- the small window: is it working, and the few things to choose
   let home = null;
   const openHome = () => {
     if (home) { if (home.isMinimized()) home.restore(); return home.focus(); }
-    home = new BrowserWindow({ width: 560, height: 720, resizable: false, maximizable: false, fullscreenable: false, show: false, title: "OG Battlegrounds", icon: path.join(here, "ui/icon.png"), backgroundColor: "#1a0f08", autoHideMenuBar: true, webPreferences: { ...locked, preload: path.join(here, "ui/home.cjs") } });
+    home = new BrowserWindow({ width: 560, height: 800, resizable: false, maximizable: false, fullscreenable: false, show: false, title: "OG Battlegrounds", icon: path.join(here, "ui/icon.png"), backgroundColor: "#1a0f08", autoHideMenuBar: true, webPreferences: { ...locked, preload: path.join(here, "ui/home.cjs") } });
     home.removeMenu(); revive(home);
     home.webContents.on("will-navigate", (e) => e.preventDefault());
     home.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -119,6 +133,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
     reports: (v) => { pref.reports = v === true; save(); if (pref.reports) count(); },
     share: (v) => { pref.share = v === true; save(); builds(); if (pref.share) give(); },
     builds: openBuilds,
+    games: openGames,
     who: (v) => { who = v === "mine" ? "mine" : "all"; builds(); },
     follow: (v) => { pref.follow = core.follow = typeof v === "string" ? v.slice(0, 40) : null; save(); core.advise(); builds(); },
     start: (v) => app.setLoginItemSettings({ openAtLogin: v === true, args: ["--hidden"] }),
@@ -138,6 +153,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   const menu = () => tray.setContextMenu(Menu.buildFromTemplate([
     { label: "Open OG Battlegrounds", click: openHome },
     { label: "Builds", click: openBuilds },
+    { label: "Game log", click: openGames },
     { label: "Show odds", type: "checkbox", checked: pref.strip, click: (i) => { DO.strip(i.checked); tell(); } },
     { type: "separator" },
     { label: "Quit", click: () => app.quit() },
@@ -167,13 +183,14 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   setTimeout(count, 30e3); setInterval(count, 60 * MIN);
 
   // ---- your wins: the ones Hearthstone already logged on this PC, and every new one
-  const scan = async () => { if (core.logs && (await core.lib.scan(core.logs, core.store.pack.log, { busy: () => core.inMatch }))) { builds(); give(); } };
-  setTimeout(scan, 20e3); setTimeout(give, 60e3); setInterval(give, 60 * MIN);
+  const scan = async () => { if (core.logs && (await core.lib.scan(core.logs, core.store.pack.log, { busy: () => core.inMatch }))) { builds(); games(); give(); } };
+  setTimeout(scan, 20e3); setInterval(scan, 60 * MIN); setTimeout(give, 60e3); setInterval(give, 60 * MIN);
+  core.on("game", games);
   core.on("win", () => { builds(); give(); });
 
   let phase, plan;
   core.on("view", (v) => { show(v); if (v.phase !== phase || v.plan !== plan) { plan = v.plan; builds(); } if (v.phase !== phase) { phase = v.phase; tell(); if (ready && !core.inMatch) change(); } });
-  for (const e of ["pack", "broken"]) core.on(e, () => { tell(); builds(); });
+  for (const e of ["pack", "broken"]) core.on(e, () => { tell(); builds(); games(); });
   core.start(cfg.seconds.again * 1000);
   await setup();
   // Started by a person: show that it works. Started by Windows, an update or a repair: stay quiet.

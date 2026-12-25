@@ -42,6 +42,7 @@ export class Core extends EventEmitter {
       tavern: (f) => { if (this.fightOn) return; this.board = { board: f.sides[0].minions.map((m) => m.card), turn: f.turn, tier: f.sides[0].tier }; this.advise(); this.line("next", f); },
       foes: (l) => this.set({ foes: l.map((r) => this.foe(r)) }),
       shop: (card) => { for (const t of this.store.pack.cards[card]?.races ?? []) if (this.store.pack.cards[card].pool) this.lobby.set(t, (this.lobby.get(t) ?? new Set()).add(card)); },
+      game: (g) => { if (this.lib.games.add(g)) this.emit("game", g); },
       run: (r) => { if (this.lib.add(r)) this.emit("win", r); },
       broken: (b) => { this.counts.logBroken++; if (!b.quiet) { this.updating = b.message; this.set({ notice: b.message, odds: null }); } this.emit("broken", b); this.store.check(); },
       repaired: () => { this.updating = null; this.set({ notice: null }); },
@@ -170,7 +171,7 @@ export class Core extends EventEmitter {
     this.wondered = Date.now();
     this.alive().then((on) => { if (!on && Date.now() - this.last > 20 * SEC) this.leave(); }, () => {});
   }
-  leave() { this.inMatch = this.fightOn = this.duos = false; this.next = this.work = this.board = null; this.lobby.clear(); this.set({ phase: "waiting", odds: null, notice: null, foes: [], plan: null }); this.store.apply(); }
+  leave() { this.guard.cutOff(); this.inMatch = this.fightOn = this.duos = false; this.next = this.work = this.board = null; this.lobby.clear(); this.set({ phase: "waiting", odds: null, notice: null, foes: [], plan: null }); this.store.apply(); }
   start(every) { this.store.start(every); this.lib.check(); this.libTimer = setInterval(() => this.lib.check(), every); this.libTimer.unref?.(); this.timer = setInterval(() => { try { this.poll(); } catch (e) { this.emit("note", e.message); } }, 150); }
   stop() { clearInterval(this.timer); clearInterval(this.libTimer); this.store.stop(); if (this.fd !== undefined) { fs.closeSync(this.fd); this.fd = undefined; } }
 }

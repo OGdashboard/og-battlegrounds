@@ -39,6 +39,9 @@ Every top 4 finish is kept on the player's PC as a short record: board per turn,
 ## The hourly clock
 GitHub's timer (`schedule`) can be hours late on a new repository, or stay silent. So every Patch watcher run leaves one job waiting in the `hourly` environment, and that job starts the next run. This needs one setting, once: Settings, Environments, hourly, Wait timer 60, Save. Without it only GitHub's timer runs. If both stop, ogdashboard.com notices from outside and mails the owner.
 
+## Game log
+Every match, won or lost, goes in `games.json` on the player's PC: place, hero, final board, fights won, lost and tied. Games less than three hours apart are one session. Matches still in Hearthstone's own logs are added too. The log is never sent anywhere.
+
 ## Trust
 An effect counts as confirmed only after it matched at least 3 moments in recorded real fights, with no contradiction. Until then the fight says "Estimate" and names the card. More recorded games (`replays/`) mean fewer estimates.
 

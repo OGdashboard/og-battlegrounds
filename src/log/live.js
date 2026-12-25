@@ -61,7 +61,7 @@ export class LiveWatcher {
   begin(p) {
     this.armed = false; this.fresh = null;
     this.hit = [new Set(), new Set()]; this.deaths = new Map(); this.cur = null;
-    this.f = { type: p.gameType, turn: p.turn / 2, cap: capOf(p), sides: snapshot(p) };
+    this.f = { type: p.gameType, seed: p.ents.get(p.gameId)?.tags.GAME_SEED, turn: p.turn / 2, cap: capOf(p), sides: snapshot(p) };
     const foe = this.f.sides[1];
     if (foe.who) this.seen.set(foe.who, { turn: this.f.turn, side: foe });
     this.foes(p);

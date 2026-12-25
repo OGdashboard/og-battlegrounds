@@ -6,6 +6,7 @@ import { readJson, writeJson } from "../app/disk.js";
 import { LogGuard } from "../log/guard.js";
 import { open, sha } from "../pack/format.js";
 import { group } from "./comps.js";
+import { Games } from "./games.js";
 import { cleanRun } from "./run.js";
 
 const MAX = 300, HOUR = 3600e3;
@@ -13,10 +14,12 @@ const MAX = 300, HOUR = 3600e3;
 export class Library {
   constructor({ dir, base, keys, seed = [], fetch: f = fetch }) {
     Object.assign(this, { base, keys, fetch: f, file: path.join(dir, "wins.json"), cache: path.join(dir, "builds.json") });
-    const own = readJson(this.file); this.mine = (own.runs ?? []).map((r) => cleanRun(r)).filter(Boolean); this.sent = own.sent ?? []; this.read = own.read ?? {};
+    const own = readJson(this.file); this.mine = (own.runs ?? []).map((r) => cleanRun(r)).filter(Boolean); this.sent = own.sent ?? [];
+    // Logs read before the game log existed are read once more, for the matches that were no win.
+    this.read = own.v === 2 ? own.read ?? {} : {}; this.games = new Games(dir);
     const c = readJson(this.cache); this.seq = c.seq ?? 0; this.shared = (c.runs ?? seed).map((r) => cleanRun(r)).filter(Boolean);
   }
-  save() { writeJson(this.file, { runs: this.mine, sent: this.sent, read: this.read }); }
+  save() { writeJson(this.file, { v: 2, runs: this.mine, sent: this.sent, read: this.read }); }
   add(run) { if (!run || this.mine.some((r) => r.id === run.id)) return false; this.mine = [run, ...this.mine].slice(0, MAX); this.memo = null; this.save(); return true; }
   /** The builds, from everyone's wins or only your own. Your matches are never counted twice. */
   comps(pack, who = "all") {
@@ -47,7 +50,7 @@ export class Library {
       const file = path.join(logs, d, n), key = `${d}/${n}`; let st;
       try { st = fs.statSync(file); } catch { continue; }
       if (this.read[key] === st.size || Date.now() - st.mtimeMs < HOUR / 6) continue; // read before, or still being written
-      try { for (const r of await readRuns(file, spec, busy)) if (this.add(r)) found++; this.read[key] = st.size; } catch { /* the next start tries again */ }
+      try { const got = await readRuns(file, spec, busy); for (const r of got.runs) if (this.add(r)) found++; for (const g of got.games) if (this.games.add(g, g.at ?? st.mtimeMs)) found++; this.read[key] = st.size; } catch { /* the next start tries again */ }
     }
     for (const k of Object.keys(this.read)) if (!dirs.includes(k.split("/")[0])) delete this.read[k];
     this.save();
@@ -56,14 +59,28 @@ export class Library {
 }
 
 export async function readRuns(file, spec, busy = () => false) {
-  const out = [], guard = new LogGuard(spec, { run: (r) => r && out.push(r) }), buf = Buffer.allocUnsafe(1 << 18), dec = new TextDecoder(), fd = fs.openSync(file, "r");
+  let now = "";
+  const runs = [], games = [], when = clock(file), guard = new LogGuard(spec, { run: (r) => r && runs.push(r), game: (g) => g && games.push({ ...g, at: when(now) }) }), buf = Buffer.allocUnsafe(1 << 18), dec = new TextDecoder(), fd = fs.openSync(file, "r");
   try {
     for (let pos = 0, rest = "", n; (n = fs.readSync(fd, buf, 0, buf.length, pos)) > 0; ) {
       pos += n;
       const l = (rest + dec.decode(buf.subarray(0, n), { stream: true })).split("\n"); rest = l.pop();
-      for (const x of l) guard.feed(x);
+      for (const x of l) { if (x[0] === "D") now = x; guard.feed(x); }
       do await new Promise((r) => setTimeout(r, busy() ? 2000 : 1)); while (busy());
     }
+    guard.cutOff();
   } finally { fs.closeSync(fd); }
-  return out;
+  return { runs, games };
+}
+
+/** Log lines carry the time but no date; the folder's name has the date the session began. Past midnight the clock starts over. */
+export function clock(file) {
+  const m = /Hearthstone_(\d+)_(\d+)_(\d+)_(\d+)_(\d+)_(\d+)/.exec(file)?.slice(1).map(Number);
+  return (line) => {
+    const t = /^D (\d+):(\d+):(\d+)/.exec(line)?.slice(1).map(Number);
+    if (!m || !t) return null;
+    const start = new Date(m[0], m[1] - 1, m[2], m[3], m[4], m[5]), at = new Date(m[0], m[1] - 1, m[2], ...t);
+    if (start - at > 60e3) at.setDate(at.getDate() + 1);
+    return +at;
+  };
 }

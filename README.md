@@ -40,6 +40,6 @@ Every top 4 finish is kept on the player's PC as a short record: board per turn,
 An effect counts as confirmed only after it matched at least 3 moments in recorded real fights, with no contradiction. Until then the fight says "Estimate" and names the card. More recorded games (`replays/`) mean fewer estimates.
 
 ## Releasing the app
-Actions tab, App release, Run workflow. It proves the app on Windows first and starts at 5% of players. Tick the box only to replace a version nobody should stay on.
+Actions tab, App release, Run workflow. It proves the app on Windows first and starts at 5% of players. If the version on the download button has a fault, run Patch watcher with its box ticked: new downloads then get the newest version right away, and people who have the app still get it in steps.
 
 `npm test` runs the tests. `npm run drills -- <old CardDefs> <new CardDefs> <Power.log>` runs the failure drills.

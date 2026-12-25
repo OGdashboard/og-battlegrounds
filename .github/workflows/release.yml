@@ -2,8 +2,6 @@ name: App release
 # Proves the app on Windows, builds the installer, tries that exact file, then starts it at 5% of players. The hourly watcher takes it from there.
 on:
   workflow_dispatch:
-    inputs:
-      replace: { description: "Give this version to everyone at once and pull every older one. Only when the version out there must not stay", type: boolean, default: false }
 permissions: {}
 jobs:
   prove:
@@ -64,7 +62,7 @@ jobs:
       - run: |
           node -e 'if(!JSON.parse(require("fs").readFileSync("ops.json")).firstReleaseApproved)throw new Error("Not approved in ops.json")'
           gh release create "v$V" build/OG-Battlegrounds-Setup.exe --target "$GITHUB_SHA" --title "OG Battlegrounds $V" --generate-notes
-          node src/ops/run.js launch "$V" build/OG-Battlegrounds-Setup.exe "https://github.com/${{ github.repository }}/releases/download/v$V/OG-Battlegrounds-Setup.exe" "${{ inputs.replace && 'replace' || '' }}"
+          node src/ops/run.js launch "$V" build/OG-Battlegrounds-Setup.exe "https://github.com/${{ github.repository }}/releases/download/v$V/OG-Battlegrounds-Setup.exe"
         env: { SIGNING_KEY: "${{ secrets.SIGNING_KEY }}" }
       - run: |
           git config user.name "og-battlegrounds"; git config user.email "actions@users.noreply.github.com"

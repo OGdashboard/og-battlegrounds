@@ -31,7 +31,8 @@ export function shepherd(note, health, now = Date.now()) {
   if (!note || note.version === note.stable || note.pulled?.includes(note.version)) return { note, did: "nothing to do" };
   if (!health) return { note, did: "holding: no health numbers right now" };
   const h = health[note.version] ?? { sessions: 0, crashes: 0, simErrors: 0 }, base = health[note.stable];
-  const pull = (why) => ({ note: { ...note, percent: 0, pulled: [...(note.pulled ?? []), note.version] }, did: `stopped ${note.version}: ${why}. Everyone goes back to ${note.stable}`, stopped: true });
+  const { door, ...bare } = note;
+  const pull = (why) => ({ note: { ...(door === note.version ? bare : note), percent: 0, pulled: [...(note.pulled ?? []), note.version] }, did: `stopped ${note.version}: ${why}. Everyone goes back to ${note.stable}`, stopped: true });
   for (const [k, name] of [["crashes", "crashes"], ["simErrors", "simulation errors"]]) {
     const limit = Math.max(RULES.worst, rate(base, k) * RULES.times);
     // Early on, a handful of failures is already enough to stop.
@@ -46,15 +47,16 @@ export function shepherd(note, health, now = Date.now()) {
   if (held < RULES.holdHours || (h.sessions < RULES.enough && held < RULES.quietHours)) return { note, did: `holding at ${note.percent}%` };
   const next = STAGES.find((s) => s > note.percent);
   const since = new Date(now).toISOString();
-  return next ? { note: { ...note, percent: next, since }, did: `moved to ${next}%`, moved: true } : { note: { ...note, stable: note.version, since }, did: `${note.version} is now the stable version`, moved: true };
+  return next ? { note: { ...note, percent: next, since }, did: `moved to ${next}%`, moved: true } : { note: { ...bare, stable: note.version, since }, did: `${note.version} is now the stable version`, moved: true };
 }
-/** Starts a release. Only the files anyone can still be sent to are kept: the stable version and the new one. */
+/** Starts a release. Only the files anyone can still be sent to are kept: the stable version, the new one, and the one on the download button. */
 export function launch(prev, version, file, now = Date.now()) {
-  const stable = prev?.stable ?? version;
-  return { version, stable, percent: prev?.stable ? STAGES[0] : 100, since: new Date(now).toISOString(), pulled: (prev?.pulled ?? []).slice(-50), files: { ...(prev?.files?.[stable] && { [stable]: prev.files[stable] }), [version]: file } };
+  const stable = prev?.stable ?? version, door = prev?.door, files = { [version]: file };
+  for (const v of [stable, door]) if (prev?.files?.[v]) files[v] ??= prev.files[v];
+  return { version, stable, percent: prev?.stable ? STAGES[0] : 100, since: new Date(now).toISOString(), pulled: (prev?.pulled ?? []).slice(-50), files, ...(files[door] && { door }) };
 }
-/** For when the version people have must not stay: this one is stable at once, and every older one is sent to it. */
-export function replace(prev, version, file, now = Date.now()) {
-  const old = [...(prev?.pulled ?? []), prev?.version, prev?.stable].filter((v) => v && v !== version);
-  return { ...launch(null, version, file, now), pulled: [...new Set(old)].slice(-50) };
-}
+/**
+ * Puts the newest version on the download button, for when the stable one there has a fault.
+ * Only new downloads change. Everyone who already has the app still gets it in steps, on the same clock.
+ */
+export const front = (note) => ([note.stable, note.door, ...(note.pulled ?? [])].includes(note.version) ? note : { ...note, door: note.version });

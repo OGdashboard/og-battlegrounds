@@ -1,4 +1,4 @@
-/** Command line for the workflows: node src/ops/run.js <watch|shepherd|launch|builds|heartbeat|behind|check-live|budget|gate|check-patch|brief> */
+/** Command line for the workflows: node src/ops/run.js <watch|shepherd|launch|front|builds|heartbeat|behind|check-live|budget|gate|check-patch|brief> */
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { at, fights, json, livePack, put } from "./files.js";
@@ -8,7 +8,7 @@ import { notifier } from "./notify.js";
 import { allowance, allowed, brief, charge } from "./budget.js";
 import { gates } from "../pack/build.js";
 import { verify } from "../sim/verify.js";
-import { launch, replace, shepherd } from "../update/release.js";
+import { front, launch, shepherd } from "../update/release.js";
 import { open, seal, sha, unpack } from "../pack/format.js";
 import { selfTest } from "../update/packs.js";
 
@@ -36,9 +36,13 @@ if (cmd === "watch") {
   out("did", r.did); out("published", !!(r.moved || r.stopped));
 } else if (cmd === "launch") {
   if (!ops.firstReleaseApproved) throw new Error("The first public release has not been approved in ops.json.");
-  const [version, file, url, how] = arg, b = fs.readFileSync(file);
-  setNote((how === "replace" ? replace : launch)(json("live/release.json", null), version, { url, sha256: sha(b), size: b.length }));
+  const [version, file, url] = arg, b = fs.readFileSync(file);
+  setNote(launch(json("live/release.json", null), version, { url, sha256: sha(b), size: b.length }));
   out("published", true);
+} else if (cmd === "front") {
+  const n = json("live/release.json", null), next = front(n);
+  if (next !== n) setNote(next);
+  out("did", next === n ? "nothing to do" : `new downloads get ${next.door}`); out("published", next !== n);
 } else if (cmd === "builds") {
   const r = await collect({ url: ops.winsUrl, seed: json("builds/seed.json", []), pack: livePack(), state: json("live/builds.json", {}), priv: need("SIGNING_KEY"), write: put, drop: (p) => fs.rmSync(at(p), { force: true }) });
   put("live/builds.json", r.state); out("did", r.did); out("published", !!r.published);
@@ -63,7 +67,7 @@ if (cmd === "watch") {
     if (want) {
       const n = open("release", String(await get(`release.json?${Date.now()}`)), keys);
       if (n.since !== want.since) throw new Error("the app release note is still the old one");
-      console.log(`app: stable ${n.stable}, newest ${n.version} at ${n.percent}%`);
+      console.log(`app: stable ${n.stable}, newest ${n.version} at ${n.percent}%, new downloads get ${n.door ?? n.stable}`);
       if (arg[0] === "installer") { const f = n.files[n.version], b = await get(f.url); if (b.length !== f.size || sha(b) !== f.sha256) throw new Error("the installer does not match its note"); console.log(`installer ${n.version}: ${b.length} bytes, good`); }
     }
     break;

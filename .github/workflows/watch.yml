@@ -3,6 +3,8 @@ name: Patch watcher
 on:
   schedule: [{ cron: "23 * * * *" }]
   workflow_dispatch:
+    inputs:
+      front: { description: "Also put the newest app version on the download button, because the one there has a fault. People who have the app still get it in steps", type: boolean, default: false }
 permissions: {}
 jobs:
   # Does nothing at all until the owner has approved the first public release in ops.json.
@@ -35,6 +37,10 @@ jobs:
         env: { SIGNING_KEY: "${{ secrets.SIGNING_KEY }}" }
       - id: shepherd
         run: node src/ops/run.js shepherd
+        env: { SIGNING_KEY: "${{ secrets.SIGNING_KEY }}" }
+      - if: inputs.front
+        name: Put the newest version on the download button
+        run: node src/ops/run.js front
         env: { SIGNING_KEY: "${{ secrets.SIGNING_KEY }}" }
       - name: Shared winning games, once a day
         run: node src/ops/run.js builds

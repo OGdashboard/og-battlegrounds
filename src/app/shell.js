@@ -147,7 +147,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   app.on("window-all-closed", () => {}); // closing the window leaves the app running next to the clock
 
   // ---- updates and counts
-  let ready = null, busy = false;
+  let ready = null, busy = false, handing = false;
   const update = async () => {
     if (busy || !app.isPackaged) return;
     busy = true;
@@ -155,7 +155,13 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
     busy = false;
     await change();
   };
-  const change = async () => { if (!ready || core.inMatch) return; const r = ready; ready = null; tried(pref, r.to); save(); if (await hand(r)) app.quit(); };
+  const change = async () => {
+    if (!ready || core.inMatch || handing) return;
+    const r = ready; ready = null; handing = true; tried(pref, r.to); save();
+    end(); // the installer may close us before we get to say goodbye
+    if (await hand(r)) return app.quit();
+    handing = false; keep({ ended: false });
+  };
   setTimeout(update, cfg.seconds.update * 1000); setInterval(update, cfg.seconds.again * 1000);
   const count = async () => { const s = await report({ pref, save, counts: core.counts, boot, version, url: cfg.health }); if (s.some((x) => x.crashes)) keep({ crash: null }); };
   setTimeout(count, 30e3); setInterval(count, 60 * MIN);

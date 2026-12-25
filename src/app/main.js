@@ -34,11 +34,15 @@ async function start() {
   const end = () => keep({ ended: true, settled: true, died: 0 });
   app.on("before-quit", end);
 
-  let up = false;
+  let up = false, failing = false;
   const fail = (e) => {
+    if (failing) return;
+    failing = true;
     const now = Date.now(), falls = (boot.falls ?? []).filter((t) => now - t < 3600e3);
     keep({ falls: [...falls, now], crash: { version }, why: String(e?.stack ?? e).slice(0, 800) });
-    if (falls.length < 5) { app.relaunch({ args: ["--hidden"] }); return app.exit(1); }
+    // A short breath before starting again, so a quick crash does not turn into a flicker.
+    if (falls.length < 5) return void setTimeout(() => { app.relaunch({ args: ["--hidden"] }); app.exit(1); }, 2000);
+    failing = false;
     if (up) return; // still standing after several restarts this hour: carry on rather than blink on and off
     dialog.showErrorBox("OG Battlegrounds", "The app can't start right now. It looks for a repair by itself the next time you open it. You can also download it again at ogdashboard.com.");
     app.exit(1);
@@ -48,7 +52,7 @@ async function start() {
     await app.whenReady();
     if (died >= 2) {
       const { rescue } = await import("./updater.js");
-      if (await rescue({ cfg, dir, files, version }).catch(() => false)) return app.quit();
+      if (await rescue({ cfg, dir, files, version }).catch(() => false)) return app.quit(); // the installer is waiting for us to close
       keep({ died: 1 }); // nothing better on offer yet, so give this version another try
     }
     const { open } = await import("./shell.js");

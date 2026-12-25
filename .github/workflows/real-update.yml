@@ -1,0 +1,17 @@
+name: Real update check
+# Installs an older published version on a Windows machine and waits for it to update itself from the real addresses.
+on:
+  workflow_dispatch:
+    inputs:
+      from: { description: "The older version, such as 1.0.3", required: true }
+permissions: { contents: read }
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node test/real-update.mjs "$env:FROM"
+        env: { FROM: "${{ inputs.from }}" }

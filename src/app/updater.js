@@ -32,19 +32,31 @@ export async function appUpdate({ base, download, keys, install, version, dir, f
 export const skips = (pref, now = Date.now()) => [...(pref.bad ?? []), ...(pref.tries?.n >= 2 && now - pref.tries.at < 7 * DAY ? [pref.tries.to] : [])];
 export const tried = (pref, to, now = Date.now()) => { pref.tries = { to, n: (pref.tries?.to === to ? pref.tries.n : 0) + 1, at: now }; };
 
-/** Hands over to the installer, which replaces this app and starts the new one. False if Windows would not run it: then we simply stay. */
-export const hand = (r, run = spawn) => new Promise((ok) => {
-  if (!matches(r.file, r.want)) return ok(false);
-  const p = run(r.file, ["/S", "--updated", "--force-run"], { detached: true, stdio: "ignore" });
-  p.once("error", () => ok(false)); p.once("spawn", () => { p.unref(); ok(true); });
-});
+/**
+ * Hands over to the installer, which waits for this app to close, replaces it and starts the new one.
+ * Only one installer can run at a time, and a second one gives up without a word. So: watch it for a moment, and if it
+ * left right away, try again. False if Windows would not run it or it kept giving up: then we simply stay.
+ */
+export async function hand(r, run = spawn, { tries = 8, watch = 3000, pause = 2500 } = {}) {
+  if (!matches(r.file, r.want)) return false;
+  for (let i = 0; i < tries; i++) {
+    const at = await new Promise((ok) => {
+      const p = run(r.file, ["/S", "--updated", "--force-run"], { detached: true, stdio: "ignore" }), t = setTimeout(() => { p.unref(); ok("work"); }, watch);
+      const end = (how) => () => { clearTimeout(t); ok(how); };
+      p.once("error", end("refused")); p.once("exit", end("gone"));
+    });
+    if (at !== "gone") return at === "work";
+    await new Promise((ok) => setTimeout(ok, pause));
+  }
+  return false;
+}
 
 /** This version keeps dying at the start. Remember that, and move to one that works. True once an installer has taken over. */
-export async function rescue({ cfg, dir, files, version, run, fetch }) {
+export async function rescue({ cfg, dir, files, version, run, fetch, pace }) {
   const pref = readJson(files.pref);
   pref.bad = [...new Set([...(pref.bad ?? []), version])].slice(-20); writeJson(files.pref, pref);
-  const r = await appUpdate({ ...cfg, dir, version, install: pref.install ?? "", seen: pref.seen ?? 0, skip: skips(pref), rescue: true, ...(fetch && { fetch }) });
+  const r = await appUpdate({ ...cfg, dir, version, install: pref.install ?? "", seen: pref.seen ?? 0, skip: pref.bad, rescue: true, ...(fetch && { fetch }) });
   if (!r?.file) return false;
   tried(pref, r.to); writeJson(files.pref, pref);
-  return hand(r, run);
+  return hand(r, run, pace);
 }

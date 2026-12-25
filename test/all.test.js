@@ -111,17 +111,19 @@ test("a version that will not start here is left for the good one, and not taken
   const f1 = { url: "https://github.com/x/a", sha256: sha(exe), size: exe.length };
   let n = { ...launch(launch(null, "1.0.0", f1), "1.1.0", f1), percent: 100 };
   const fetch = async (u) => ({ ok: true, text: async () => seal("release", n, k.priv), arrayBuffer: async () => exe }), ran = [];
-  const run = (file) => { ran.push(path.basename(file)); const p = new EventEmitter(); p.unref = () => {}; setImmediate(() => p.emit("spawn")); return p; };
+  const run = (file) => { ran.push(path.basename(file)); const p = new EventEmitter(); p.unref = () => {}; if (ran.length < 3) setImmediate(() => p.emit("exit", 2)); return p; }, pace = { watch: 30, pause: 1 }; // the first two meet an installer that is still closing
   const cfg = { base: "https://x/", download: "https://github.com/x/", keys: [k.pub] };
-  assert.equal(await rescue({ cfg, dir, files, version: "1.1.0", run, fetch }), true); assert.deepEqual(ran, ["setup-1.0.0.exe"]);
+  assert.equal(await rescue({ cfg, dir, files, version: "1.1.0", run, fetch, pace }), true); assert.deepEqual(ran, Array(3).fill("setup-1.0.0.exe"));
   const pref = JSON.parse(fs.readFileSync(files.pref)); assert.deepEqual(pref.bad, ["1.1.0"]);
   assert.equal(decide({ install: "i", version: "1.0.0", skip: skips(pref) }, n), null); // back on 1.0.0: stays there
   n = { ...launch(n, "1.2.0", f1), percent: 0 }; assert.equal(decide({ install: "i", version: "1.0.0", skip: ["1.1.0"], rescue: true }, n).to, "1.2.0"); // even the stable one dying takes the next fix
-  n = launch(null, "1.0.0", f1); fs.rmSync(files.pref); assert.equal(await rescue({ cfg, dir, files, version: "1.0.0", run, fetch }), false);
+  n = launch(null, "1.0.0", f1); fs.rmSync(files.pref); assert.equal(await rescue({ cfg, dir, files, version: "1.0.0", run, fetch, pace }), false);
 });
 test("an installer that keeps failing is given a week off, and one swapped on disk is never run", async () => {
   const p = {}; tried(p, "1.1.0", 0); assert.deepEqual(skips(p, 1), []); tried(p, "1.1.0", 5); assert.deepEqual(skips(p, 6), ["1.1.0"]); assert.deepEqual(skips(p, 8 * 864e5), []);
   const file = path.join(tmp("sw-"), "s.exe"); fs.writeFileSync(file, "evil"); assert.equal(await hand({ file, want: { sha256: "00", size: 4 } }, () => assert.fail("ran it")), false);
+  const good = { file, want: { sha256: (await import("../src/pack/format.js")).sha("evil"), size: 4 } }, says = (what) => () => { const p = new EventEmitter(); p.unref = () => {}; setImmediate(() => p.emit(what, 2)); return p; };
+  assert.equal(await hand(good, says("error"), { watch: 30 }), false); let n = 0; assert.equal(await hand(good, () => { n++; return says("exit")(); }, { tries: 3, watch: 30, pause: 1 }), false); assert.equal(n, 3);
 });
 test("counts: off by default, yes or no only, once a day each", async () => {
   const sent = [], fetch = async (_, o) => { sent.push(JSON.parse(o.body)); return { ok: true }; }, a = { counts: { simErrors: 4, logBroken: 0 }, boot: { crash: { version: "1.0.0" } }, version: "1.0.1", url: "https://x/", save() {}, fetch, day: "2027-01-01" };

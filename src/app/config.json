@@ -1,5 +1,8 @@
 {
   "base": "https://ogdashboard.github.io/og-battlegrounds/",
   "health": "https://ogdashboard.com/api/battlegrounds/health",
-  "keys": []
+  "keys": [
+    "MCowBQYDK2VwAyEADuaNFrHKB1WoVSaCKUumKPJl/YM1WkoBsZo38w1pGKc=",
+    "MCowBQYDK2VwAyEA6CxfVAbma23FGMuc0G2cLVVE/L72uvvkc2FBCN1bX6Y="
+  ]
 }

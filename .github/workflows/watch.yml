@@ -74,3 +74,21 @@ jobs:
           bad=$(gh run list --workflow watch.yml --limit 6 --json conclusion --jq '[.[]|select(.conclusion=="failure")]|length')
           if [ "$bad" -ge 5 ]; then node -e '
             import("./src/ops/notify.js").then(({notifier})=>notifier("${{ github.repository_owner }}")({title:"Battlegrounds app: the hourly watcher keeps failing",problem:"The job that looks for new Hearthstone patches has failed several hours in a row. Players keep the last good data.",action:"Open Claude and say: \"The og-battlegrounds patch watcher is failing. Fix it.\""}))'; fi
+  # GitHub's own timer can be hours late, above all on a new repository. So every run leaves this one job waiting: the "hourly" environment
+  # holds it for 60 minutes without using a machine. Then it starts the next run, unless another one came first.
+  again:
+    needs: [ready, watch]
+    if: always() && needs.ready.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: hourly
+    permissions: { actions: write }
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", ME: "${{ github.run_id }}" }
+    steps:
+      - run: |
+          began=$(gh api "repos/$GH_REPO/actions/runs/$ME" --jq .created_at)
+          # No wait set (Settings, Environments, hourly, Wait timer)? Leave it to GitHub's timer rather than run in circles.
+          if [ $(( $(date +%s) - $(date -d "$began" +%s) )) -lt 3000 ]; then echo "No hour's wait is set, so GitHub's own timer has to start the next run."; exit 0; fi
+          newest=$(gh api "repos/$GH_REPO/actions/workflows/watch.yml/runs?per_page=1" --jq '.workflow_runs[0].id')
+          if [ "$newest" != "$ME" ]; then echo "Another run came first, and keeps the clock going."; exit 0; fi
+          for i in 1 2 3 4 5 6; do gh workflow run watch.yml --ref main && echo "Next run started." && exit 0; sleep 30; done; exit 1

@@ -8,5 +8,6 @@ export const notifier = (owner, run = (a) => execFileSync("gh", a, { encoding: "
   const l = letter(m);
   const open = JSON.parse(run(["issue", "list", "--state", "open", "--label", "needs-you", "--json", "title"]) || "[]");
   if (open.some((i) => i.title === l.title)) return; // never the same mail twice
+  try { run(["label", "create", "needs-you", "--force"]); } catch { /* it may exist already */ }
   run(["issue", "create", "--title", l.title, "--body", l.body, "--label", "needs-you", "--assignee", owner]);
 };

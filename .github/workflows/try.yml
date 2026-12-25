@@ -14,6 +14,10 @@ jobs:
         with: { node-version: 22 }
       - run: npm test
       - run: node src/ops/run.js gate
+      - name: Both card sources answer
+        shell: bash
+        run: |
+          node -e "import('./src/ops/sources.js').then(async m => { const l = await m.latestBuild(); console.log(JSON.stringify(l)); if (l.errors.length) console.log('::warning::' + l.errors.join('; ')); const x = await m.cardFile(l.build); console.log('card file', x ? x.length : 'not out yet') })"
       - shell: bash
         run: mkdir -p build && cp live/current.json.gz build/bundled.json.gz
       - run: npm ci

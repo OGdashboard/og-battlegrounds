@@ -8,6 +8,7 @@ let S = null;
 
 for (const k of ["all", "mine"]) $(k).onclick = () => og.do("buysWho", k);
 for (const k of ["place", "use"]) $(k).onclick = () => og.do("buysBy", k);
+for (const k of ["minion", "spell"]) $(k).onclick = () => og.do("buysType", k);
 $("yes").onclick = () => og.do("buysShare", true); $("no").onclick = () => og.do("buysShare", false);
 $("turns").append(...TURNS.map((t) => { const b = el("button", "", label(t)); b.onclick = () => og.do("buysTurn", t); return b; }));
 $("q").oninput = () => list();
@@ -15,6 +16,7 @@ og.onState((s) => {
   S = s;
   for (const k of ["all", "mine"]) $(k).setAttribute("aria-pressed", s.who === k);
   for (const k of ["place", "use"]) $(k).setAttribute("aria-pressed", s.by === k);
+  for (const k of ["minion", "spell"]) $(k).setAttribute("aria-pressed", s.type === k);
   [...$("turns").children].forEach((b, i) => b.setAttribute("aria-pressed", TURNS[i] === s.turn));
   $("ask").hidden = s.share !== null;
   list();
@@ -33,7 +35,7 @@ function list() {
   if (!S) return;
   const q = $("q").value.trim().toLowerCase(), all = S.rows.map((r, i) => [r, i]).filter(([r]) => !q || `${r.name} ${r.kind}`.toLowerCase().includes(q)), sure = all.filter(([r]) => r.sure), rest = all.filter(([r]) => !r.sure);
   $("note").textContent = !S.games ? (S.who === "mine" ? "Play a match and your buys show up here." : "No shared games yet.") : `${games(S.reached)}${S.turn === "best" ? "" : ` reached turn ${label(S.turn)}`}. ${S.turn === "best" ? "▲ is how many places better than everyone who reached that turn." : "▲ is places better than the rest. Click a card to see every turn."}`;
-  const head = el("div", "row hd", ...["", "Card", "Average place", "Bought in", "Games", S.turn === "best" ? "Turn" : "Best turn"].map((t) => el("span", "", t)));
+  const head = el("div", "row hd", ...["", S.type === "spell" ? "Spell" : "Minion", "Average place", "Bought in", "Games", S.turn === "best" ? "Turn" : "Best turn"].map((t) => el("span", "", t)));
   $("l").replaceChildren(...(all.length ? [head] : []), ...sure.flatMap(([r, i]) => row(r, i)),
     ...(rest.length ? [el("h2", "", `Not ranked yet: too few games${S.turn === "best" ? ` (needs two turns with ${S.min})` : ` (needs ${S.min})`}`), ...rest.flatMap(([r, i]) => row(r, i))] : []));
 }

@@ -102,7 +102,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   };
   const games = () => { if (log) try { log.webContents.send("state", { sessions: sessions(core.lib.games.list, core.store.pack) }); } catch (e) { core.emit("note", e.message); } };
   // ---- best time to buy: every card by the turn it was bought
-  let buy = null; const ask = { who: null, turn: "best", by: "place" };
+  let buy = null; const ask = { who: null, type: "minion", turn: "best", by: "place" };
   const openBuys = () => {
     if (buy) { if (buy.isMinimized()) buy.restore(); return buy.focus(); }
     buy = new BrowserWindow({ width: 980, height: 780, minWidth: 820, minHeight: 480, show: false, title: "OG Battlegrounds best time to buy", icon: path.join(here, "ui/icon.png"), backgroundColor: "#1a0f08", autoHideMenuBar: true, webPreferences: { ...locked, preload: path.join(here, "ui/home.cjs") } });
@@ -159,6 +159,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
     buysShare: (v) => { pref.buys = v === true; save(); buys(); if (pref.buys) give(); },
     buys: openBuys,
     buysWho: (v) => { ask.who = v === "mine" ? "mine" : "all"; buys(); },
+    buysType: (v) => { ask.type = v === "spell" ? "spell" : "minion"; buys(); },
     buysTurn: (v) => { ask.turn = Number.isInteger(v) && v >= 1 && v <= 15 ? v : "best"; buys(); },
     buysBy: (v) => { ask.by = v === "use" ? "use" : "place"; buys(); },
     builds: openBuilds,

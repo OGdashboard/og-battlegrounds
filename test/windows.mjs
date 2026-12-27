@@ -79,6 +79,7 @@ say("Best time to buy");
 await home.js("document.getElementById('buys').click()"); let bought; await until("its window opens", async () => (bought = await cdp("buys.html")), 15);
 await until("and says what it has", async () => /No shared games|Play a match|game/.test(await bought.js("document.getElementById('note').innerText")), 15);
 await bought.js("document.querySelector('#turns button:nth-child(4)').click()"); await until("a turn can be picked", async () => (await bought.js("document.querySelector('#turns button:nth-child(4)').getAttribute('aria-pressed')")) === "true", 10); picture("buys", await bought.shot());
+await bought.js("document.getElementById('spell').click()"); await until("spells have their own list", async () => (await bought.js("document.getElementById('spell').getAttribute('aria-pressed')")) === "true", 10);
 assert.equal(json("prefs.json").buys, null); ok("purchases are not shared without a yes");
 
 say("An update");

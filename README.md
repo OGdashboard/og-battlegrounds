@@ -37,7 +37,7 @@ Each shows win, tie and lose, plus the chance you kill them and the chance you d
 Every top 4 finish is kept on the player's PC as a short record: board per turn, cards played, place (`src/builds`). The Builds window groups them by tribe and shows early cards, final cards, tavern timing and the turn the board took off. Matches already in Hearthstone's log folder are read once. Players who say yes send their records to the website; the hourly job checks them, once a day, and publishes them signed as `live/site/builds.json`. `builds/seed.json` ships with the app.
 
 ## Best time to buy
-Every purchase is read from the log with its turn (`src/builds/buys.js`). The window ranks each card by turn: average place, how many games bought it then, and its best turn. A card is ranked from 30 games on (5 in "My games").
+Every purchase is read from the log with its turn (`src/builds/buys.js`). The window ranks minions and spells in separate lists, each card by turn: average place, how many games bought it then, and its best turn. A card is ranked from 30 games on (5 in "My games").
 
 | Question | Answer |
 |---|---|

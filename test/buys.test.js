@@ -49,3 +49,9 @@ test("buys: totals go out signed and come back in; a forged list does not", asyn
   const lib = mk([k.pub]); assert.equal(await lib.check(), true); assert.equal(await lib.check(), false); const v = presentBuys(lib.buys(pack, "all"), pack, { turn: 1 }); assert.equal(v.rows[0].name, pack.cards[A].name); assert.ok(v.rows[0].sure);
   const no = mk([newKeys().pub]); assert.equal(await no.check(), false); assert.equal(no.buys(pack, "all"), null);
 });
+test("buys: minions and spells are ranked in lists of their own", () => {
+  const S = "BG28_168", t = { games: 100, sum: 450, turns: { 3: [100, 450], 5: [90, 380] }, cards: { [A]: { 3: [40, 120], 5: [40, 150] }, [S]: { 3: [40, 160], 5: [35, 120] } } };
+  const list = (o) => presentBuys(t, pack, o).rows;
+  assert.deepEqual(list({ turn: 3 }).map((r) => r.id), [A]); assert.deepEqual(list({ turn: 3, type: "spell" }).map((r) => [r.id, r.kind, r.sure]), [[S, "2 Gold", true]]);
+  assert.equal(list({ type: "spell" })[0].best, 5); assert.equal(presentBuys(t, pack, { turn: 3, type: "spell" }).reached, 100);
+});

@@ -37,4 +37,7 @@ test("heroes: the choice shows left to right, follows a swap, and goes away once
   say(...hero(10, "B", 2), ...hero(11, "A", 1), ...hero(12, "X", 1, 9), "TAG_CHANGE Entity=[entityName=x id=10 zone=HAND] tag=BACON_LOCKED_MULLIGAN_HERO value=1"); w.flush();
   say("CHANGE_ENTITY - Updating Entity=[entityName=x id=11 zone=HAND] CardID=C"); say("TAG_CHANGE Entity=[entityName=x id=10 zone=HAND] tag=ZONE value=GRAVEYARD", "TAG_CHANGE Entity=[entityName=x id=11 zone=HAND] tag=ZONE value=PLAY");
   assert.deepEqual(seen, ["A,B*", "C,B*", ""]);
+  // Hearthstone closed during the choice and started again: the old heroes must not stay up over the match.
+  const start = ["CREATE_GAME", "    GameEntity EntityID=1", "    Player EntityID=2 PlayerID=1", "    Player EntityID=3 PlayerID=9"];
+  say(...start, "TAG_CHANGE Entity=GameEntity tag=STEP value=BEGIN_MULLIGAN", ...hero(10, "D", 1)); say(...start, "TAG_CHANGE Entity=GameEntity tag=TURN value=1"); assert.deepEqual(seen.slice(3), ["D", ""]);
 });

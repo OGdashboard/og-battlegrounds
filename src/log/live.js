@@ -13,7 +13,7 @@ export class LiveWatcher {
     this.on = on;
     this.seen = new Map();
     this.parser = new LogParser({ ...spec, line: spec.shown }, {
-      game: () => { this.seen.clear(); this.armed = false; this.f = null; this.phase = null; this.lastTavern = ""; this.lastFoes = ""; this.lastOffer = "[]"; this.on.game?.(); this.set("tavern"); },
+      game: () => { this.seen.clear(); this.armed = false; this.f = null; this.phase = null; this.lastTavern = ""; this.lastFoes = ""; if ((this.lastOffer ?? "[]") !== "[]") this.on.offer?.([]); this.lastOffer = "[]"; this.on.game?.(); this.set("tavern"); },
       fightArm: () => { if (!this.f) this.armed = true; },
       step: (v, p) => {
         if (v === "MAIN_START" && this.armed) this.begin(p);

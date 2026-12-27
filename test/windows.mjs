@@ -75,6 +75,12 @@ await until("and shows the winning boards", async () => /Winning board/.test(awa
 await shown.js("document.querySelector('.head .go').click()"); await until("a build can be followed", () => typeof json("prefs.json").follow === "string", 10);
 assert.equal(json("prefs.json").share, null); assert.equal(wins.length, 0); ok("nothing is shared without a yes");
 
+say("Best time to buy");
+await home.js("document.getElementById('buys').click()"); let bought; await until("its window opens", async () => (bought = await cdp("buys.html")), 15);
+await until("and says what it has", async () => /No shared games|Play a match|game/.test(await bought.js("document.getElementById('note').innerText")), 15);
+await bought.js("document.querySelector('#turns button:nth-child(4)').click()"); await until("a turn can be picked", async () => (await bought.js("document.querySelector('#turns button:nth-child(4)').getAttribute('aria-pressed')")) === "true", 10); picture("buys", await bought.shot());
+assert.equal(json("prefs.json").buys, null); ok("purchases are not shared without a yes");
+
 say("An update");
 publish({ ...launch(note, "1.0.2", v2), percent: 100 });
 await until("1.0.2 installs itself and runs", on("1.0.2"), 150);

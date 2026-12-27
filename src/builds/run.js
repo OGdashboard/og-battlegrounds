@@ -11,8 +11,9 @@ const CARD = /^[A-Za-z0-9_]{1,48}$/, whole = (v, a, b) => Number.isInteger(v) &&
 /** Collects a match from LiveWatcher's events. */
 export class Recorder {
   constructor() { this.reset(); }
-  reset() { this.turns = []; this.results = []; this.seed = this.type = undefined; this.played = new Map(); this.x = new Set(); }
+  reset() { this.turns = []; this.results = []; this.seed = this.type = undefined; this.played = new Map(); this.x = new Set(); this.buys = []; }
   play(card, turn) { if (!this.played.has(turn)) this.played.set(turn, []); this.played.get(turn).push(card); }
+  buy(card, turn) { if (this.buys.length < 300) this.buys.push([turn, card]); }
   fight(f) {
     const s = f.sides[0];
     this.seed ??= f.seed; this.type = f.type ?? this.type;

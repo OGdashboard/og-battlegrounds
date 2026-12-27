@@ -76,7 +76,7 @@ export class LogParser {
     }
     if ((m = R.full.exec(t))) { S.known++; this.cur = this.ent(+(m[1] ?? m[2])); if (m[3]) this.cur.cardId = m[3]; this.on.created?.(this.cur, this); return; }
     if ((m = R.show.exec(t))) { S.known++; const id = this.ref(m[1]); this.cur = id < 0 ? null : this.ent(id); if (this.cur && m[2]) this.cur.cardId = m[2]; return; }
-    if ((m = R.block.exec(t))) { S.known++; this.sync(); const b = { type: m[1], id: this.ref(m[2]), key: /TriggerKeyword=(\w+)/.exec(t)?.[1] ?? "", kids: [] }; this.blocks.push(b); this.cur = null; this.on.blockStart?.(b, this); return; }
+    if ((m = R.block.exec(t))) { S.known++; this.sync(); const b = { type: m[1], id: this.ref(m[2]), key: /TriggerKeyword=(\w+)/.exec(t)?.[1] ?? "", target: +(/ Target=\[.*?\bid=(\d+)\b/.exec(t)?.[1] ?? 0), kids: [] }; this.blocks.push(b); this.cur = null; this.on.blockStart?.(b, this); return; }
     if (R.blockEnd.test(t)) { S.known++; this.sync(1); const b = this.blocks.pop(); this.cur = null; if (b) this.on.blockEnd?.(b, this); return; }
     if (R.create.test(t)) { S.known++; const g = this.on; this.reset(); g.game?.(this); return; }
     if ((m = R.gameEntity.exec(t))) { S.known++; this.gameId = +m[1]; this.cur = this.ent(this.gameId); return; }

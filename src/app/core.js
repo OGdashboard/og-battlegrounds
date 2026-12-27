@@ -172,7 +172,7 @@ export class Core extends EventEmitter {
     this.alive().then((on) => { if (!on && Date.now() - this.last > 20 * SEC) this.leave(); }, () => {});
   }
   leave() { this.guard.cutOff(); this.inMatch = this.fightOn = this.duos = false; this.next = this.work = this.board = null; this.lobby.clear(); this.set({ phase: "waiting", odds: null, notice: null, foes: [], plan: null }); this.store.apply(); }
-  start(every) { this.store.start(every); this.lib.check(); this.libTimer = setInterval(() => this.lib.check(), every); this.libTimer.unref?.(); this.timer = setInterval(() => { try { this.poll(); } catch (e) { this.emit("note", e.message); } }, 150); }
+  start(every) { const look = () => this.lib.check().then((got) => got && this.emit("shared")); this.store.start(every); look(); this.libTimer = setInterval(look, every); this.libTimer.unref?.(); this.timer = setInterval(() => { try { this.poll(); } catch (e) { this.emit("note", e.message); } }, 150); }
   stop() { clearInterval(this.timer); clearInterval(this.libTimer); this.store.stop(); if (this.fd !== undefined) { fs.closeSync(this.fd); this.fd = undefined; } }
 }
 

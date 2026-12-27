@@ -8,9 +8,10 @@ import { gunzipSync } from "node:zlib";
 import { Core } from "./core.js";
 import { readJson, writeJson } from "./disk.js";
 import { enableLog, findGame, isRunning, liftLimit, nearGame } from "./game.js";
-import { present } from "../builds/view.js";
+import { present, presentBuys } from "../builds/view.js";
+import { lookup } from "../builds/comps.js";
 import { sessions } from "../builds/games.js";
-import { share } from "../builds/share.js";
+import { share, shareBuys } from "../builds/share.js";
 import { report } from "./health.js";
 import { appUpdate, hand, skips, tried } from "./updater.js";
 
@@ -20,7 +21,7 @@ const seed = () => { try { return JSON.parse(fs.readFileSync(path.join(root, "bu
 const locked = { contextIsolation: true, sandbox: true, nodeIntegration: false };
 
 export async function open({ cfg, dir, files, version, boot, keep, end }) {
-  const pref = { install: randomUUID(), reports: false, share: null, follow: null, strip: true, ...readJson(files.pref) }, save = () => writeJson(files.pref, pref);
+  const pref = { install: randomUUID(), reports: false, share: null, buys: null, follow: null, strip: true, ...readJson(files.pref) }, save = () => writeJson(files.pref, pref);
   if (pref.tries?.to === version) delete pref.tries; // the update worked
   save();
   // Old installers. The one that just started us may still be closing, and Windows then won't let go of it: the next start gets it.
@@ -99,13 +100,35 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
     log.loadFile(path.join(here, "ui/games.html"));
   };
   const games = () => { if (log) try { log.webContents.send("state", { sessions: sessions(core.lib.games.list, core.store.pack) }); } catch (e) { core.emit("note", e.message); } };
-  const give = async () => { try { await share({ pref, lib: core.lib, url: cfg.wins }); } catch { /* next hour */ } };
+  // ---- best time to buy: every card by the turn it was bought
+  let buy = null; const ask = { who: null, turn: "best", by: "place" };
+  const openBuys = () => {
+    if (buy) { if (buy.isMinimized()) buy.restore(); return buy.focus(); }
+    buy = new BrowserWindow({ width: 980, height: 780, minWidth: 820, minHeight: 480, show: false, title: "OG Battlegrounds best time to buy", icon: path.join(here, "ui/icon.png"), backgroundColor: "#1a0f08", autoHideMenuBar: true, webPreferences: { ...locked, preload: path.join(here, "ui/home.cjs") } });
+    buy.removeMenu(); revive(buy);
+    buy.webContents.on("will-navigate", (e) => e.preventDefault());
+    buy.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    buy.once("ready-to-show", () => buy.show());
+    buy.webContents.on("did-finish-load", buys);
+    buy.on("closed", () => { buy = null; });
+    buy.loadFile(path.join(here, "ui/buys.html"));
+  };
+  const buys = () => {
+    if (buy) try {
+      const q = { ...ask, who: ask.who ?? (core.lib.buysAll?.games ? "all" : "mine") }; // your own games until there are shared ones
+      buy.webContents.send("state", { ...q, share: pref.buys, ...presentBuys(core.lib.buys(core.store.pack, q.who), core.store.pack, q) });
+    } catch (e) { core.emit("note", e.message); }
+  };
+  const give = async () => {
+    try { await share({ pref, lib: core.lib, url: cfg.wins }); } catch { /* next hour */ }
+    try { await shareBuys({ pref, lib: core.lib, url: cfg.buys, base: lookup(core.store.pack) }); } catch { /* next hour */ }
+  };
 
   // ---- the small window: is it working, and the few things to choose
   let home = null;
   const openHome = () => {
     if (home) { if (home.isMinimized()) home.restore(); return home.focus(); }
-    home = new BrowserWindow({ width: 560, height: 800, resizable: false, maximizable: false, fullscreenable: false, show: false, title: "OG Battlegrounds", icon: path.join(here, "ui/icon.png"), backgroundColor: "#1a0f08", autoHideMenuBar: true, webPreferences: { ...locked, preload: path.join(here, "ui/home.cjs") } });
+    home = new BrowserWindow({ width: 560, height: 895, resizable: false, maximizable: false, fullscreenable: false, show: false, title: "OG Battlegrounds", icon: path.join(here, "ui/icon.png"), backgroundColor: "#1a0f08", autoHideMenuBar: true, webPreferences: { ...locked, preload: path.join(here, "ui/home.cjs") } });
     home.removeMenu(); revive(home);
     home.webContents.on("will-navigate", (e) => e.preventDefault());
     home.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -126,12 +149,17 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   const tell = () => {
     const [tone, text, action] = say(), all = screen.getAllDisplays();
     tray?.setToolTip(`OG Battlegrounds: ${text}`.slice(0, 120));
-    if (home) home.webContents.send("state", { version, build: core.store.pack.build, tone, text, action, strip: pref.strip, reports: pref.reports, share: pref.share === true, start: autostart(), screens: all.length > 1 ? all.map((d, i) => ({ id: d.id, name: `Screen ${i + 1}${d.id === screen.getPrimaryDisplay().id ? " (main)" : ""}` })) : [], screen: all.some((d) => d.id === pref.screen) ? pref.screen : screen.getPrimaryDisplay().id });
+    if (home) home.webContents.send("state", { version, build: core.store.pack.build, tone, text, action, strip: pref.strip, reports: pref.reports, share: pref.share === true, buysShare: pref.buys === true, start: autostart(), screens: all.length > 1 ? all.map((d, i) => ({ id: d.id, name: `Screen ${i + 1}${d.id === screen.getPrimaryDisplay().id ? " (main)" : ""}` })) : [], screen: all.some((d) => d.id === pref.screen) ? pref.screen : screen.getPrimaryDisplay().id });
   };
   const DO = {
     strip: (v) => { pref.strip = v === true; save(); show(core.view); menu(); },
     reports: (v) => { pref.reports = v === true; save(); if (pref.reports) count(); },
     share: (v) => { pref.share = v === true; save(); builds(); if (pref.share) give(); },
+    buysShare: (v) => { pref.buys = v === true; save(); buys(); if (pref.buys) give(); },
+    buys: openBuys,
+    buysWho: (v) => { ask.who = v === "mine" ? "mine" : "all"; buys(); },
+    buysTurn: (v) => { ask.turn = Number.isInteger(v) && v >= 1 && v <= 15 ? v : "best"; buys(); },
+    buysBy: (v) => { ask.by = v === "use" ? "use" : "place"; buys(); },
     builds: openBuilds,
     games: openGames,
     who: (v) => { who = v === "mine" ? "mine" : "all"; builds(); },
@@ -146,13 +174,14 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
     },
     site: () => shell.openExternal("https://ogdashboard.com/battlegrounds/add-on"),
   };
-  ipcMain.on("do", async (e, what, v) => { if ([home, win].some((w) => w && e.sender === w.webContents) && Object.hasOwn(DO, what)) { await DO[what](v); tell(); } });
+  ipcMain.on("do", async (e, what, v) => { if ([home, win, buy].some((w) => w && e.sender === w.webContents) && Object.hasOwn(DO, what)) { await DO[what](v); tell(); } });
 
   // ---- tray
   const tray = new Tray(nativeImage.createFromPath(path.join(here, "ui/icon.png")).resize({ width: 32, height: 32 }));
   const menu = () => tray.setContextMenu(Menu.buildFromTemplate([
     { label: "Open OG Battlegrounds", click: openHome },
     { label: "Builds", click: openBuilds },
+    { label: "Best time to buy", click: openBuys },
     { label: "Game log", click: openGames },
     { label: "Show odds", type: "checkbox", checked: pref.strip, click: (i) => { DO.strip(i.checked); tell(); } },
     { type: "separator" },
@@ -183,14 +212,15 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   setTimeout(count, 30e3); setInterval(count, 60 * MIN);
 
   // ---- your wins: the ones Hearthstone already logged on this PC, and every new one
-  const scan = async () => { if (core.logs && (await core.lib.scan(core.logs, core.store.pack.log, { busy: () => core.inMatch }))) { builds(); games(); give(); } };
+  const scan = async () => { if (core.logs && (await core.lib.scan(core.logs, core.store.pack.log, { busy: () => core.inMatch }))) { builds(); games(); buys(); give(); } };
   setTimeout(scan, 20e3); setInterval(scan, 60 * MIN); setTimeout(give, 60e3); setInterval(give, 60 * MIN);
-  core.on("game", games);
+  core.on("game", () => { games(); buys(); give(); });
+  core.on("shared", () => { builds(); buys(); });
   core.on("win", () => { builds(); give(); });
 
   let phase, plan;
   core.on("view", (v) => { show(v); if (v.phase !== phase || v.plan !== plan) { plan = v.plan; builds(); } if (v.phase !== phase) { phase = v.phase; tell(); if (ready && !core.inMatch) change(); } });
-  for (const e of ["pack", "broken"]) core.on(e, () => { tell(); builds(); games(); });
+  for (const e of ["pack", "broken"]) core.on(e, () => { tell(); builds(); games(); buys(); });
   core.start(cfg.seconds.again * 1000);
   await setup();
   // Started by a person: show that it works. Started by Windows, an update or a repair: stay quiet.

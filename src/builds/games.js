@@ -1,7 +1,7 @@
 /**
  * The game log: every Battlegrounds match on this PC, won or lost, grouped by the evening it was played in.
- * It stays on this PC. Only wins can be shared, and only by share.js after a yes.
- * { id, at, hero, place, duos, ended, from, turn, tier, record: [won, tied, lost], b: [[card, attack, health, golden]] }
+ * It stays on this PC. Only wins and purchases can be shared, each only by share.js after its own yes.
+ * { id, at, hero, place, duos, ended, from, turn, tier, record: [won, tied, lost], b: [[card, attack, health, golden]], buys: [[turn, card]] }
  */
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -11,12 +11,12 @@ import { nameOf, tribeOf } from "./comps.js";
 const MAX = 1000, GAP = 3 * 3600e3; // this long without a game starts a new session
 
 /** What the recorder saw of one match, as a line in the log. Null when it never got to a fight, or was another mode. */
-export function entry({ turns, results, seed }, { place = null, hero, type, ended = false }) {
+export function entry({ turns, results, seed, buys }, { place = null, hero, type, ended = false }) {
   const last = turns.at(-1);
   if (!last || (type && !/BATTLEGROUNDS/.test(type))) return null;
   const n = (r) => results.filter((x) => x === r).length, duos = /DUO/.test(type ?? "");
   const id = createHash("sha256").update(seed ? `game:${seed}` : JSON.stringify(turns.slice(0, 2))).digest("hex").slice(0, 16);
-  return { id, hero: hero || turns[0].hero, place: duos ? null : place, duos, ended, from: turns[0].t, turn: last.t, tier: last.tier, record: [n("win"), n("tie"), n("loss")], b: last.b };
+  return { id, hero: hero || turns[0].hero, place: duos ? null : place, duos, ended, from: turns[0].t, turn: last.t, tier: last.tier, record: [n("win"), n("tie"), n("loss")], b: last.b, ...(buys?.length && { buys }) };
 }
 
 export class Games {
@@ -25,9 +25,11 @@ export class Games {
   add(g, at = Date.now()) {
     if (!g) return false;
     const old = this.list.find((x) => x.id === g.id), full = (x) => (x.ended ? 1000 : 0) + x.turn;
+    // A match written down before purchases were kept: they are added to what is there.
+    if (old && !old.buys && g.buys && old.from === g.from && full(old) === full(g)) { old.buys = g.buys; writeJson(this.file, { games: this.list }); return true; }
     if (old && full(old) >= full(g)) return false;
     // Cut in two: the fights before the restart still count.
-    if (old && g.from > old.turn) g = { ...g, from: old.from, record: g.record.map((n, i) => n + old.record[i]) };
+    if (old && g.from > old.turn) g = { ...g, from: old.from, record: g.record.map((n, i) => n + old.record[i]), buys: [...(old.buys ?? []), ...(g.buys ?? [])] };
     this.list = [{ ...g, at: old?.ended ? old.at : at }, ...this.list.filter((x) => x !== old)].sort((a, b) => b.at - a.at).slice(0, MAX);
     writeJson(this.file, { games: this.list });
     return true;

@@ -36,11 +36,19 @@ Each shows win, tie and lose, plus the chance you kill them and the chance you d
 ## Builds
 Every top 4 finish is kept on the player's PC as a short record: board per turn, cards played, place (`src/builds`). The Builds window groups them by tribe and shows early cards, final cards, tavern timing and the turn the board took off. Matches already in Hearthstone's log folder are read once. Players who say yes send their records to the website; the hourly job checks them, once a day, and publishes them signed as `live/site/builds.json`. `builds/seed.json` ships with the app.
 
+## Best time to buy
+Every purchase is read from the log with its turn (`src/builds/buys.js`). The window ranks each card by turn: average place, how many games bought it then, and its best turn. A card is ranked from 30 games on (5 in "My games").
+
+| Question | Answer |
+|---|---|
+| Why not just the best average place? | Only players doing well reach the late turns, so late buys always look good. "Best turn" compares with everyone who got to that turn |
+| What is shared? | Cards, turns and place, won or lost, after its own yes. The website only adds them up; the hourly job publishes the totals of the last 5 weeks once a day, signed, as `live/site/buys.json` |
+
 ## The hourly clock
 GitHub's timer (`schedule`) can be hours late on a new repository, or stay silent. So every Patch watcher run leaves one job waiting in the `hourly` environment, and that job starts the next run. This needs one setting, once: Settings, Environments, hourly, Wait timer 60, Save. Without it only GitHub's timer runs. If both stop, ogdashboard.com notices from outside and mails the owner.
 
 ## Game log
-Every match, won or lost, goes in `games.json` on the player's PC: place, hero, final board, fights won, lost and tied. Games less than three hours apart are one session. Matches still in Hearthstone's own logs are added too. The log is never sent anywhere.
+Every match, won or lost, goes in `games.json` on the player's PC: place, hero, final board, fights won, lost and tied. Games less than three hours apart are one session. Matches still in Hearthstone's own logs are added too. The log itself is never sent anywhere.
 
 ## Trust
 An effect counts as confirmed only after it matched at least 3 moments in recorded real fights, with no contradiction. Until then the fight says "Estimate" and names the card. More recorded games (`replays/`) mean fewer estimates.

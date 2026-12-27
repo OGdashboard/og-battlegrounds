@@ -8,7 +8,7 @@ import { LogParser } from "./parser.js";
 import { capOf, rival, rivals, snapshot, standing } from "./fights.js";
 
 export class LiveWatcher {
-  /** on.phase("tavern"|"fight"|"over"), on.start(f), on.live(f), on.tavern(f), on.play({ card, turn }), on.foes(list), on.over(end); f.from = the turn their board was last seen */
+  /** on.phase("tavern"|"fight"|"over"), on.start(f), on.live(f), on.tavern(f), on.play({ card, turn }), on.buy({ card, turn }), on.foes(list), on.over(end); f.from = the turn their board was last seen */
   constructor(spec, on = {}) {
     this.on = on;
     this.seen = new Map();
@@ -24,6 +24,8 @@ export class LiveWatcher {
       blockStart: (b, p) => {
         const e = p.ents.get(b.id);
         if (b.type === "PLAY" && !this.f && e?.cardId && e.tags.CONTROLLER === p.players[0]?.pid && (e.tags.CARDTYPE === "MINION" || e.tags.CARDTYPE === "BATTLEGROUND_SPELL")) this.on.play?.({ card: e.cardId, turn: (p.turn + 1) >> 1 });
+        // Buying is dragging a card onto your hero. The game writes that as playing a hidden "Drag To Buy" card at what you bought.
+        if (b.type === "PLAY" && !this.f && /^TB_BaconShop_DragBuy/.test(e?.cardId ?? "") && e.tags.CONTROLLER === p.players[0]?.pid) { const card = p.ents.get(b.target)?.cardId; if (card) this.on.buy?.({ card, turn: (p.turn + 1) >> 1 }); }
         if (this.armed && (b.type === "ATTACK" || b.key === "START_OF_COMBAT")) this.begin(p);
         if (!this.f || this.f.done) return;
         // A swing has landed. The fallen are still on the board, so the simulator plays out what their deaths cause.

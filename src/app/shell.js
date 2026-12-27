@@ -36,6 +36,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   place();
   for (const e of ["display-added", "display-removed", "display-metrics-changed"]) screen.on(e, () => { place(); tell(); });
   const show = (v) => {
+    if (strip.isDestroyed()) return; // the app is closing
     strip.webContents.send("view", v);
     const on = pref.strip && !!(v.odds || v.notice || v.plan);
     if (on && !strip.isVisible()) { place(); strip.showInactive(); strip.moveTop(); } else if (!on && strip.isVisible()) strip.hide();
@@ -43,7 +44,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   // The strip lets every click through to the game, so it can't feel the mouse itself. It is told where the mouse is.
   let over = false;
   setInterval(() => {
-    if (!strip.isVisible()) { over = false; return; }
+    if (strip.isDestroyed() || !strip.isVisible()) { over = false; return; }
     const c = screen.getCursorScreenPoint(), b = strip.getBounds(), at = { x: c.x - b.x, y: c.y - b.y }, inside = at.x >= 0 && at.y >= 0 && at.x < b.width && at.y < b.height;
     if (inside || over) strip.webContents.send("mouse", inside ? at : null);
     over = inside;

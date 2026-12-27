@@ -37,7 +37,10 @@ export function standing(p) {
   const me = p.players[0]?.pid, own = [...p.ents.values()].filter((e) => e.tags.CARDTYPE === "HERO" && e.tags.PLAYER_ID === me && e.tags.PLAYER_LEADERBOARD_PLACE);
   const fell = own.find((e) => e.tags.ZONE === "GRAVEYARD" && life(e) <= 0), up = own.find((e) => e.tags.ZONE === "PLAY"), others = rivals(p);
   const place = fell ? fell.tags.PLAYER_LEADERBOARD_PLACE : up?.tags.PLAYER_LEADERBOARD_PLACE === 1 && others.length && others.every((r) => r.life <= 0) ? 1 : null;
-  return { place, hero: (fell ?? up)?.cardId ?? "", seed: p.ents.get(p.gameId)?.tags.GAME_SEED };
+  const hero = (fell ?? up)?.cardId ?? "";
+  // Everyone's place, for the hero averages. No player names: heroes only.
+  const table = place ? [{ hero, place, out: !!fell }, ...others.map((r) => ({ hero: r.hero, place: r.place, out: r.life <= 0 }))] : [];
+  return { place, hero, seed: p.ents.get(p.gameId)?.tags.GAME_SEED, table };
 }
 
 export function snapshot(p) {

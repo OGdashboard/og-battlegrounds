@@ -18,7 +18,7 @@ export class Core extends EventEmitter {
   constructor({ logs = null, dir, base, keys, bundled, fetch: f, sims = 3000, alive = async () => true, seed = [], follow = null }) {
     super();
     Object.assign(this, { logs, sims, alive, follow, lobby: new Map(), inMatch: false, last: Date.now() });
-    this.view = { phase: "waiting", turn: 0, odds: null, notice: null, foes: [], plan: null };
+    this.view = { phase: "waiting", turn: 0, odds: null, notice: null, foes: [], plan: null, heroes: [] };
     this.lib = new Library({ dir, base, keys, seed, fetch: f });
     this.counts = { simErrors: 0, logBroken: 0 };
     this.store = new PackStore({ dir, base, keys, bundled, fetch: f, busy: () => this.inMatch, log: (m) => this.emit("note", m) });
@@ -32,7 +32,7 @@ export class Core extends EventEmitter {
         this.inMatch = p !== "over"; this.next = null;
         if (p !== "fight") { this.fightOn = false; this.carry = []; }
         this.work = null;
-        this.set({ phase: p, ...(p !== "fight" && { odds: null }), ...(p !== "tavern" && { plan: null }), ...(p === "over" && { foes: [] }) });
+        this.set({ phase: p, ...(p !== "fight" && { odds: null }), ...(p !== "tavern" && { plan: null }), ...(p === "over" && { foes: [], heroes: [] }) });
         if (p === "over") { this.board = null; this.lobby.clear(); this.duos = false; this.store.apply(); }
       },
       turn: (turn) => this.set({ turn }),
@@ -41,8 +41,11 @@ export class Core extends EventEmitter {
       live: (f) => this.line("live", { ...f, carry: this.carry }),
       tavern: (f) => { if (this.fightOn) return; this.board = { board: f.sides[0].minions.map((m) => m.card), turn: f.turn, tier: f.sides[0].tier }; this.advise(); this.line("next", f); },
       foes: (l) => this.set({ foes: l.map((r) => this.foe(r)) }),
+      // Duos has places 1 to 4 and other partners, so these averages say nothing there.
+      offer: (l, type) => this.set({ heroes: type === "GT_BATTLEGROUNDS" ? this.lib.heroes.offer(l, this.store.pack) : [] }),
       shop: (card) => { for (const t of this.store.pack.cards[card]?.races ?? []) if (this.store.pack.cards[card].pool) this.lobby.set(t, (this.lobby.get(t) ?? new Set()).add(card)); },
       game: (g) => { if (this.lib.games.add(g)) this.emit("game", g); },
+      lobby: (l) => { if (this.lib.lobbies.add(l)) this.emit("lobby", l); },
       run: (r) => { if (this.lib.add(r)) this.emit("win", r); },
       broken: (b) => { this.counts.logBroken++; if (!b.quiet) { this.updating = b.message; this.set({ notice: b.message, odds: null }); } this.emit("broken", b); this.store.check(); },
       repaired: () => { this.updating = null; this.set({ notice: null }); },
@@ -171,8 +174,8 @@ export class Core extends EventEmitter {
     this.wondered = Date.now();
     this.alive().then((on) => { if (!on && Date.now() - this.last > 20 * SEC) this.leave(); }, () => {});
   }
-  leave() { this.guard.cutOff(); this.inMatch = this.fightOn = this.duos = false; this.next = this.work = this.board = null; this.lobby.clear(); this.set({ phase: "waiting", odds: null, notice: null, foes: [], plan: null }); this.store.apply(); }
-  start(every) { this.store.start(every); this.lib.check(); this.libTimer = setInterval(() => this.lib.check(), every); this.libTimer.unref?.(); this.timer = setInterval(() => { try { this.poll(); } catch (e) { this.emit("note", e.message); } }, 150); }
+  leave() { this.guard.cutOff(); this.inMatch = this.fightOn = this.duos = false; this.next = this.work = this.board = null; this.lobby.clear(); this.set({ phase: "waiting", odds: null, notice: null, foes: [], plan: null, heroes: [] }); this.store.apply(); }
+  start(every) { this.store.start(every); const fresh = () => { this.lib.check(); this.lib.heroes.check(); }; fresh(); this.libTimer = setInterval(fresh, every); this.libTimer.unref?.(); this.timer = setInterval(() => { try { this.poll(); } catch (e) { this.emit("note", e.message); } }, 150); }
   stop() { clearInterval(this.timer); clearInterval(this.libTimer); this.store.stop(); if (this.fd !== undefined) { fs.closeSync(this.fd); this.fd = undefined; } }
 }
 

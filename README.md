@@ -15,6 +15,7 @@ A free, self-updating Hearthstone Battlegrounds helper by Original Gamers LLC. I
 ## What the player sees
 | When | What | Based on |
 |---|---|---|
+| Choosing a hero | Average place of each hero on offer | Matches players shared, counted once a day. "Too few games" below 20 |
 | Shopping | "Next fight" forecast | Your board now, against their last seen board grown for the turns since, mixed with real boards of that turn |
 | A few seconds before the first swing | "This fight" odds | Both real boards |
 | After every swing | "Live" odds | What is on screen. The log already holds the result by then; the app never reads it early, and a test proves it |
@@ -40,7 +41,10 @@ Every top 4 finish is kept on the player's PC as a short record: board per turn,
 GitHub's timer (`schedule`) can be hours late on a new repository, or stay silent. So every Patch watcher run leaves one job waiting in the `hourly` environment, and that job starts the next run. This needs one setting, once: Settings, Environments, hourly, Wait timer 60, Save. Without it only GitHub's timer runs. If both stop, ogdashboard.com notices from outside and mails the owner.
 
 ## Game log
-Every match, won or lost, goes in `games.json` on the player's PC: place, hero, final board, fights won, lost and tied. Games less than three hours apart are one session. Matches still in Hearthstone's own logs are added too. The log is never sent anywhere.
+Every match, won or lost, goes in `games.json` on the player's PC: place, hero, final board, fights won, lost and tied. Games less than three hours apart are one session. Matches still in Hearthstone's own logs are added too. The game log is never sent anywhere.
+
+## Hero averages
+One match gives a place for all eight heroes. Players who say yes send those eight heroes in order: no names, no boards, not which hero was theirs (`src/builds/heroes.js`). Heroes still playing when the player was out count as the middle of the places left. The website adds up the last 90 days, the hourly job checks that once a day and publishes it signed as `live/site/heroes.json`, and the app and the website's Tier List both read that file. Firestone's numbers are not used: its author has said no to that (Zero-to-Heroes/firestone, issue 1969).
 
 ## Trust
 An effect counts as confirmed only after it matched at least 3 moments in recorded real fights, with no contradiction. Until then the fight says "Estimate" and names the card. More recorded games (`replays/`) mean fewer estimates.

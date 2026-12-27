@@ -12,13 +12,24 @@ const list = () => {
   }));
 };
 og.onMouse((p) => { const b = $("#b").getBoundingClientRect(), on = !!p && !$("#b").hidden && p.x >= b.left && p.x <= b.right && p.y <= b.bottom; if (on !== over) { over = on; list(); } });
+/** The heroes on offer, in the order they stand on screen. */
+const heroes = (l) => {
+  $("#h").hidden = !l.length;
+  $("#h").replaceChildren(...l.map((x) => {
+    const d = document.createElement("div"), add = (tag, t) => { const e = document.createElement(tag); e.textContent = t; d.append(e); };
+    d.className = x.locked ? "off" : x.best ? "best" : "";
+    add("b", x.name); add("i", x.avg ?? "–"); add("small", x.avg ? `${x.n.toLocaleString("en")} games` : "Too few games");
+    return d;
+  }));
+};
 const STAGE = { next: "Next fight", start: "This fight", live: "Live" };
 og.onView((v) => {
   const o = v.odds, w = o && o.text;
-  $("#b").hidden = !o && !v.notice && !v.plan;
+  $("#b").hidden = !o && !v.notice && !v.plan && !v.heroes?.length;
+  heroes(v.heroes ?? []);
   $("#o").hidden = $("#k").hidden = !o;
   const next = (v.foes ?? []).find((r) => r.next && !r.out);
-  put("#s", o && STAGE[o.stage] + (o.stage === "next" && next ? ` · ${next.name} · Tavern ${next.tier} · ${next.life} health` : ""));
+  put("#s", v.heroes?.length ? "Average place" : o && STAGE[o.stage] + (o.stage === "next" && next ? ` · ${next.name} · Tavern ${next.tier} · ${next.life} health` : ""));
   put("#p", v.plan);
   foes = v.foes ?? []; list();
   if (o) {

@@ -10,7 +10,7 @@ import { readJson, writeJson } from "./disk.js";
 import { enableLog, findGame, isRunning, liftLimit, nearGame } from "./game.js";
 import { present } from "../builds/view.js";
 import { sessions } from "../builds/games.js";
-import { share } from "../builds/share.js";
+import { share, shareLobbies } from "../builds/share.js";
 import { report } from "./health.js";
 import { appUpdate, hand, skips, tried } from "./updater.js";
 
@@ -20,7 +20,7 @@ const seed = () => { try { return JSON.parse(fs.readFileSync(path.join(root, "bu
 const locked = { contextIsolation: true, sandbox: true, nodeIntegration: false };
 
 export async function open({ cfg, dir, files, version, boot, keep, end }) {
-  const pref = { install: randomUUID(), reports: false, share: null, follow: null, strip: true, ...readJson(files.pref) }, save = () => writeJson(files.pref, pref);
+  const pref = { install: randomUUID(), reports: false, share: null, heroes: null, follow: null, strip: true, ...readJson(files.pref) }, save = () => writeJson(files.pref, pref);
   if (pref.tries?.to === version) delete pref.tries; // the update worked
   save();
   // Old installers. The one that just started us may still be closing, and Windows then won't let go of it: the next start gets it.
@@ -36,7 +36,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   for (const e of ["display-added", "display-removed", "display-metrics-changed"]) screen.on(e, () => { place(); tell(); });
   const show = (v) => {
     strip.webContents.send("view", v);
-    const on = pref.strip && !!(v.odds || v.notice || v.plan);
+    const on = pref.strip && !!(v.odds || v.notice || v.plan || v.heroes?.length);
     if (on && !strip.isVisible()) { place(); strip.showInactive(); strip.moveTop(); } else if (!on && strip.isVisible()) strip.hide();
   };
   // The strip lets every click through to the game, so it can't feel the mouse itself. It is told where the mouse is.
@@ -99,7 +99,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
     log.loadFile(path.join(here, "ui/games.html"));
   };
   const games = () => { if (log) try { log.webContents.send("state", { sessions: sessions(core.lib.games.list, core.store.pack) }); } catch (e) { core.emit("note", e.message); } };
-  const give = async () => { try { await share({ pref, lib: core.lib, url: cfg.wins }); } catch { /* next hour */ } };
+  const give = async () => { try { await share({ pref, lib: core.lib, url: cfg.wins }); await shareLobbies({ pref, box: core.lib.lobbies, url: cfg.heroes }); } catch { /* next hour */ } };
 
   // ---- the small window: is it working, and the few things to choose
   let home = null;
@@ -126,12 +126,13 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   const tell = () => {
     const [tone, text, action] = say(), all = screen.getAllDisplays();
     tray?.setToolTip(`OG Battlegrounds: ${text}`.slice(0, 120));
-    if (home) home.webContents.send("state", { version, build: core.store.pack.build, tone, text, action, strip: pref.strip, reports: pref.reports, share: pref.share === true, start: autostart(), screens: all.length > 1 ? all.map((d, i) => ({ id: d.id, name: `Screen ${i + 1}${d.id === screen.getPrimaryDisplay().id ? " (main)" : ""}` })) : [], screen: all.some((d) => d.id === pref.screen) ? pref.screen : screen.getPrimaryDisplay().id });
+    if (home) home.webContents.send("state", { version, build: core.store.pack.build, tone, text, action, strip: pref.strip, reports: pref.reports, share: pref.share === true, heroes: pref.heroes === true, ask: pref.heroes === null, start: autostart(), screens: all.length > 1 ? all.map((d, i) => ({ id: d.id, name: `Screen ${i + 1}${d.id === screen.getPrimaryDisplay().id ? " (main)" : ""}` })) : [], screen: all.some((d) => d.id === pref.screen) ? pref.screen : screen.getPrimaryDisplay().id });
   };
   const DO = {
     strip: (v) => { pref.strip = v === true; save(); show(core.view); menu(); },
     reports: (v) => { pref.reports = v === true; save(); if (pref.reports) count(); },
     share: (v) => { pref.share = v === true; save(); builds(); if (pref.share) give(); },
+    heroes: (v) => { pref.heroes = v === true; save(); if (pref.heroes) give(); },
     builds: openBuilds,
     games: openGames,
     who: (v) => { who = v === "mine" ? "mine" : "all"; builds(); },
@@ -186,6 +187,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   const scan = async () => { if (core.logs && (await core.lib.scan(core.logs, core.store.pack.log, { busy: () => core.inMatch }))) { builds(); games(); give(); } };
   setTimeout(scan, 20e3); setInterval(scan, 60 * MIN); setTimeout(give, 60e3); setInterval(give, 60 * MIN);
   core.on("game", games);
+  core.on("lobby", give);
   core.on("win", () => { builds(); give(); });
 
   let phase, plan;

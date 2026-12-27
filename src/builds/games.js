@@ -1,6 +1,6 @@
 /**
  * The game log: every Battlegrounds match on this PC, won or lost, grouped by the evening it was played in.
- * It stays on this PC. Only wins can be shared, and only by share.js after a yes.
+ * It stays on this PC. Wins, and the heroes of a match with their places, can be shared, each only by share.js after its own yes.
  * { id, at, hero, place, duos, ended, from, turn, tier, record: [won, tied, lost], b: [[card, attack, health, golden]] }
  */
 import { createHash } from "node:crypto";

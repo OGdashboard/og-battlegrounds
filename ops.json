@@ -5,5 +5,6 @@
   "owner": "OGdashboard",
   "repo": "og-battlegrounds",
   "winsUrl": "https://ogdashboard.com/api/battlegrounds/wins/recent",
+  "heroesUrl": "https://ogdashboard.com/api/battlegrounds/heroes",
   "healthUrl": "https://ogdashboard.com/api/battlegrounds/health"
 }

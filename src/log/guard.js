@@ -4,6 +4,7 @@
  */
 import { FightWatcher } from "./fights.js";
 import { LiveWatcher } from "./live.js";
+import { lobby } from "../builds/heroes.js";
 import { Recorder } from "../builds/run.js";
 
 export const UPDATING = "Updating for the new patch";
@@ -28,7 +29,7 @@ export class LogGuard {
     this.shownRe = new RegExp(spec.shown);
     // A new match while the last one never ended: Hearthstone was closed or lost its connection.
     const rec = (this.rec = new Recorder());
-    return new LiveWatcher(spec, { phase: pass("phase"), game: () => { this.cutOff(); rec.reset(); }, play: (x) => rec.play(x.card, x.turn), foes: pass("foes"), shop: pass("shop"), over: (end) => { const r = rec.done(about(end)); if (this.features.live) { on.game?.(rec.game(about(end))); on.run?.(r); } rec.reset(); },
+    return new LiveWatcher(spec, { phase: pass("phase"), game: () => { this.cutOff(); rec.reset(); }, play: (x) => rec.play(x.card, x.turn), foes: pass("foes"), offer: (l) => { if (this.features.live) on.offer?.(l, this.w.parser.gameType); }, shop: pass("shop"), over: (end) => { const r = rec.done(about(end)); if (this.features.live) { on.game?.(rec.game(about(end))); on.run?.(r); on.lobby?.(lobby(about(end))); } rec.reset(); },
       start: (f) => { rec.fight(about(f)); this.liveStarts = (this.liveStarts ?? 0) + 1; pass("start")(f); }, live: pass("live"), tavern: pass("tavern") });
   }
   /** The match stops here without an ending. What was seen of it still goes in the game log. */

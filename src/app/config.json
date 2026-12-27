@@ -3,6 +3,7 @@
   "download": "https://github.com/OGdashboard/og-battlegrounds/releases/download/",
   "health": "https://ogdashboard.com/api/battlegrounds/health",
   "wins": "https://ogdashboard.com/api/battlegrounds/wins",
+  "heroes": "https://ogdashboard.com/api/battlegrounds/heroes",
   "seconds": {
     "settle": 60,
     "update": 60,

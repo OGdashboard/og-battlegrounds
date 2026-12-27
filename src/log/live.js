@@ -8,12 +8,12 @@ import { LogParser } from "./parser.js";
 import { capOf, rival, rivals, snapshot, standing } from "./fights.js";
 
 export class LiveWatcher {
-  /** on.phase("tavern"|"fight"|"over"), on.start(f), on.live(f), on.tavern(f), on.play({ card, turn }), on.foes(list), on.over(end); f.from = the turn their board was last seen */
+  /** on.phase("tavern"|"fight"|"over"), on.start(f), on.live(f), on.tavern(f), on.play({ card, turn }), on.foes(list), on.offer([{ card, locked }]), on.over(end); f.from = the turn their board was last seen */
   constructor(spec, on = {}) {
     this.on = on;
     this.seen = new Map();
     this.parser = new LogParser({ ...spec, line: spec.shown }, {
-      game: () => { this.seen.clear(); this.armed = false; this.f = null; this.phase = null; this.lastTavern = ""; this.lastFoes = ""; this.on.game?.(); this.set("tavern"); },
+      game: () => { this.seen.clear(); this.armed = false; this.f = null; this.phase = null; this.lastTavern = ""; this.lastFoes = ""; this.lastOffer = "[]"; this.on.game?.(); this.set("tavern"); },
       fightArm: () => { if (!this.f) this.armed = true; },
       step: (v, p) => {
         if (v === "MAIN_START" && this.armed) this.begin(p);
@@ -52,9 +52,18 @@ export class LiveWatcher {
   }
   /** Call when caught up with the log: looks at the tavern once, however much was read. */
   flush() {
+    this.offer(this.parser);
     // What Bob has on offer says which tribes are in this match. During a fight those minions are the opponent's.
     if (this.fresh && !this.f && !this.armed) { for (const e of this.fresh) if (e.cardId && e.tags.CARDTYPE === "MINION" && e.tags.ZONE === "PLAY" && e.tags.CONTROLLER !== this.parser.players[0]?.pid) this.on.shop?.(e.cardId); this.fresh = null; }
     if (this.dirty) { this.dirty = false; this.tavern(this.parser); }
+  }
+  /** The heroes you can choose from, left to right. Empty again once you have chosen. A hero you swap for another shows up by itself. */
+  offer(p) {
+    const me = p.players[0]?.pid, on = this.phase && p.turn < 1 && p.ents.get(p.gameId)?.tags.STEP === "BEGIN_MULLIGAN";
+    if (!on && this.lastOffer === "[]") return;
+    const l = on ? [...p.ents.values()].filter((e) => e.cardId && e.tags.CARDTYPE === "HERO" && e.tags.ZONE === "HAND" && e.tags.CONTROLLER === me).sort((a, b) => a.tags.ZONE_POSITION - b.tags.ZONE_POSITION).map((e) => ({ card: e.cardId, locked: !!e.tags.BACON_LOCKED_MULLIGAN_HERO })) : [];
+    const key = JSON.stringify(l);
+    if (key !== this.lastOffer) { this.lastOffer = key; this.on.offer?.(l); }
   }
   feed(line) { if (line.includes("PowerTaskList")) this.parser.feed(line); }
   set(ph) { if (ph !== this.phase) { this.phase = ph; this.on.phase?.(ph); } }

@@ -59,9 +59,11 @@ console.log("   " + (await strip.js("document.body.innerText")).replace(/\n+/g, 
 const mouse = (x, y) => execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(${x},${y}); [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width`], { encoding: "utf8" });
 const wide = +mouse(5, 500).trim(), listed = () => strip.js("!document.getElementById('f').hidden");
 assert.equal(await listed(), false); mouse(wide >> 1, 25);
-await until("the mouse on the strip opens the list of opponents", listed, 10); assert.match(await strip.js("document.getElementById('f').innerText"), /Tavern 1[\s\S]* 3\/4/); picture("foes", await strip.shot());
+await until("the mouse on the strip opens the list of opponents", listed, 10); assert.match(await strip.js("document.getElementById('f').innerText"), /Tavern 1[\s\S]*Not fought yet/); ok("the log already holds the fight, but nothing is told before the screen shows it");
 mouse(5, 500); await until("and it closes again", async () => !(await listed()), 10);
-fs.appendFileSync(file, line("PowerTaskList", [...fight, "TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END", "TAG_CHANGE Entity=GameEntity tag=STEP value=FINAL_GAMEOVER"]).join("\r\n") + "\r\n");
+fs.appendFileSync(file, line("PowerTaskList", fight).join("\r\n") + "\r\n"); mouse(wide >> 1, 25);
+await until("once the fight is on screen, the list shows the opponent's board", async () => (await listed()) && / 3\/4/.test(await strip.js("document.getElementById('f').innerText")), 15); picture("foes", await strip.shot()); mouse(5, 500);
+fs.appendFileSync(file, line("PowerTaskList", ["TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END", "TAG_CHANGE Entity=GameEntity tag=STEP value=FINAL_GAMEOVER"]).join("\r\n") + "\r\n");
 await until("and it is gone after the match", async () => (await strip.js("document.visibilityState")) === "hidden", 15);
 
 say("Game log");

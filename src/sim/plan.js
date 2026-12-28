@@ -99,10 +99,11 @@ export const openings = (base) => OPENINGS.map(([name, picks]) => {
 /**
  * The turn after: what its Gold goes on if nothing special happens, and what to do now about Gold that won't fit then.
  * One Gold can be carried by Tavern Coin, two by Careful Investment, each for one of the Gold this turn has to spare.
+ * The shop may not have either, so the spell to freeze is given as well.
  */
 export function ahead(s, now, base) {
     const spot = next(s, now.to, base), all = decide(spot, base), step = all[all.length - 1], short = step.roll ? 3 - step.roll : 0;
     const carry = now.roll && !step.sell && (short === 1 || (short === 2 && s.tier >= 3)) ? short : 0;
     // A shop you refresh can't be frozen, and a spell you can pay for now is better bought now.
-    return { spot, gold: goldAt(spot.turn), step, carry, freeze: !carry && step.roll > now.roll ? step.roll : 0 };
+    return { spot, gold: goldAt(spot.turn), step, carry, freeze: step.roll > now.roll ? step.roll : 0 };
 }

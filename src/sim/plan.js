@@ -14,8 +14,8 @@ export function decide({ turn, tier, price, gold = goldAt(turn), minion = 3 }, b
             left++;
             sell = 1;
         }
-        // One Gold short of a minion: your weakest pays for it. Not when the shop has nothing, and early on not when all you own is needed.
-        else if (left % minion === minion - 1 && when !== "none" && (ups > 0 ? turn > 2 : turn > 5)) {
+        // Upgrading on turn 3 or 4, one Gold short of a minion: the first minion you bought pays for a better one.
+        else if (left % minion === minion - 1 && ups > 0 && (turn === 3 || turn === 4)) {
             left++;
             sell = 1;
         }
@@ -96,3 +96,13 @@ export const openings = (base) => OPENINGS.map(([name, picks]) => {
     });
     return { name, picks: Object.entries(picks).map(([turn, when]) => ({ turn: +turn, when })), tiers };
 });
+/**
+ * The turn after: what its Gold goes on if nothing special happens, and what to do now about Gold that won't fit then.
+ * One Gold can be carried by Tavern Coin, two by Careful Investment, each for one of the Gold this turn has to spare.
+ */
+export function ahead(s, now, base) {
+    const spot = next(s, now.to, base), all = decide(spot, base), step = all[all.length - 1], short = step.roll ? 3 - step.roll : 0;
+    const carry = now.roll && !step.sell && (short === 1 || (short === 2 && s.tier >= 3)) ? short : 0;
+    // A shop you refresh can't be frozen, and a spell you can pay for now is better bought now.
+    return { spot, gold: goldAt(spot.turn), step, carry, freeze: !carry && step.roll > now.roll ? step.roll : 0 };
+}

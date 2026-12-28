@@ -29,10 +29,10 @@ test("the hero book stays shut on chance, and opens on a real difference", () =>
 });
 const at = (x) => ({ turn: 2, tier: 1, gold: 4, price: 4, hero: "x", life: 40, cap: 5, lost: 0, board: [m("BG20_100", 2, 1)], hand: [], shop: [m("BG31_330", 2, 1)], ...x });
 test("the Gold line: what to do, then what is left", () => {
-  assert.equal(coach(at(), pack).text, "4 Gold: upgrade to 2"); assert.match(coach(at({ shop: [m("BG20_100", 2, 1)] }), pack).text, /^4 Gold: stay on 1, buy 1, 1 Gold on/);
+  assert.equal(coach(at(), pack).text, "4 Gold: upgrade to 2"); assert.match(coach(at({ shop: [m("BG20_100", 2, 1)] }), pack).text, /^4 Gold: stay on 1, buy 1, a 1-Gold spell/);
   const t3 = at({ turn: 3, tier: 2, gold: 5, price: 6, shop: [m("BG31_330", 1, 1)] }), first = coach(t3, pack); assert.match(first.text, /^5 Gold: sell your weakest, upgrade to 3/);
   assert.equal(coach({ ...t3, gold: 6 }, pack, first.plan).text, "6 Gold left: upgrade to 3"); assert.equal(coach({ ...t3, tier: 3, gold: 0, price: 7 }, pack, first.plan).text, "All Gold used");
-  assert.match(coach({ ...t3, gold: 2 }, pack, { ...first.plan, to: 2 }).text, /^2 Gold left: sell/); assert.match(coach({ ...t3, gold: 1 }, pack, first.plan).text, /^1 Gold left: refresh/);
+  assert.match(coach({ ...t3, gold: 2 }, pack, { ...first.plan, to: 2 }).text, /^2 Gold left: buy a 2-Gold spell/); assert.match(coach({ ...t3, gold: 1 }, pack, first.plan).text, /^1 Gold left: buy a 1-Gold/);
   assert.equal(coach(at({ price: undefined }), pack), null); assert.equal(coach(at({ hero: hero("A. F. Kay") }), pack), null);
   assert.ok(facts(at({ turn: 6, lost: 2 }), pack).weak && facts(at({ hand: [m("BG20_100_G", 4, 2, { PREMIUM: 1 })] }), pack).triple);
 });

@@ -36,12 +36,12 @@ export function coach(x, pack, plan) {
     if (!x.shop.length) return null;
     const gold = x.gold ?? whole, f = facts(x, pack), all = decide({ turn: Math.min(10, x.turn), tier: x.tier, price, gold, minion }, base), step = all.find((s) => f[s.when]) ?? all.at(-1);
     const up = step.to > x.tier, why = { weak: "you need a stronger board", triple: "golden minion waiting", none: "nothing better in the shop", two: "two better minions in the shop", pair: "you can make a pair", pairs: "you can have two pairs" }[step.when];
-    const todo = list([step.sell && `sell your weakest`, up && `upgrade to ${step.to}`, step.buy && `buy ${step.buy}`, step.roll && `${step.roll} Gold on refreshes or a spell`, step.when === "triple" && "then play the golden minion"]);
+    const todo = list([step.sell && `sell your weakest`, up && `upgrade to ${step.to}`, step.buy && `buy ${step.buy}`, step.roll === 1 && "a 1-Gold spell or a refresh", step.roll > 1 && `a ${step.roll}-Gold spell (or sell your weakest and buy 1 more)`, step.when === "triple" && "then play the golden minion"]);
     return { plan: { turn: x.turn, tier: x.tier, gold: x.gold, to: step.to }, text: `${gold} Gold: ${up ? "" : `stay on ${x.tier}, `}${todo}${why ? ` (${why})` : ""}` };
   }
   const left = x.gold;
   if (left === undefined) return { plan, text: null };
   if (left <= 0) return { plan, text: "All Gold used" };
-  const text = plan.to > x.tier && price !== null && price <= left ? `upgrade to ${x.tier + 1}` : left >= minion ? `buy ${Math.floor(left / minion)}` : left === minion - 1 ? "sell your weakest, buy a better one" : "refresh or buy a cheap spell";
+  const text = plan.to > x.tier && price !== null && price <= left ? `upgrade to ${x.tier + 1}` : left >= minion ? `buy ${Math.floor(left / minion)}` : left === minion - 1 ? `buy a ${left}-Gold spell, or sell your weakest and buy a minion` : "buy a 1-Gold spell or refresh";
   return { plan, text: `${n(left, "Gold", "Gold")} left: ${text}` };
 }

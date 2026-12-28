@@ -6,7 +6,8 @@
   "seconds": {
     "settle": 60,
     "update": 60,
-    "again": 10800
+    "again": 10800,
+    "release": 300
   },
   "keys": [
     "MCowBQYDK2VwAyEADuaNFrHKB1WoVSaCKUumKPJl/YM1WkoBsZo38w1pGKc=",

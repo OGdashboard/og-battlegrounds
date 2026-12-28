@@ -165,11 +165,11 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   app.on("window-all-closed", () => {}); // closing the window leaves the app running next to the clock
 
   // ---- updates and counts
-  let ready = null, busy = false, handing = false;
+  let ready = null, busy = false, handing = false, wait = 0;
   const update = async () => {
-    if (busy || !app.isPackaged) return;
+    if (busy || ready || Date.now() < wait || !app.isPackaged) return change();
     busy = true;
-    try { const r = await appUpdate({ ...cfg, install: pref.install, version, dir, seen: pref.seen ?? 0, skip: skips(pref) }); if (r?.seen) { pref.seen = r.seen; save(); } ready = r?.file ? r : null; } catch { /* the next check tries again */ }
+    try { const r = await appUpdate({ ...cfg, install: pref.install, version, dir, seen: pref.seen ?? 0, skip: skips(pref) }); if (r?.seen) { pref.seen = r.seen; save(); } ready = r?.file ? r : null; } catch (e) { if (/does not match/.test(e.message)) wait = Date.now() + cfg.seconds.again * 1000; /* a bad file is not fetched again every few minutes; anything else is simply tried again */ }
     busy = false;
     await change();
   };
@@ -178,9 +178,9 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
     const r = ready; ready = null; handing = true; tried(pref, r.to); save();
     end(); // the installer may close us before we get to say goodbye
     if (await hand(r)) return app.quit();
-    handing = false; keep({ ended: false });
+    handing = false; wait = Date.now() + cfg.seconds.again * 1000; keep({ ended: false });
   };
-  setTimeout(update, cfg.seconds.update * 1000); setInterval(update, cfg.seconds.again * 1000);
+  setTimeout(update, cfg.seconds.update * 1000); setInterval(update, cfg.seconds.release * 1000);
   const count = async () => { const s = await report({ pref, save, counts: core.counts, boot, version, url: cfg.health }); if (s.some((x) => x.crashes)) keep({ crash: null }); };
   setTimeout(count, 30e3); setInterval(count, 60 * MIN);
 

@@ -16,7 +16,7 @@ process.on("uncaughtException", (e) => { console.log(e, { boot: json("boot.json"
 // ---- three installers: two good ones and one whose window code is broken
 const read = (f) => fs.readFileSync(f, "utf8"), keep = Object.fromEntries(["package.json", "src/app/config.json", "src/app/shell.js"].map((f) => [f, read(f)]));
 fs.mkdirSync("build", { recursive: true }); fs.copyFileSync("live/current.json.gz", "build/bundled.json.gz");
-fs.writeFileSync("src/app/config.json", JSON.stringify({ base, download: base, health: base + "health", wins: base + "wins", seconds: { settle: 8, update: 4, again: 10 }, keys: [k.pub] }));
+fs.writeFileSync("src/app/config.json", JSON.stringify({ base, download: base, health: base + "health", wins: base + "wins", seconds: { settle: 8, update: 4, again: 10, release: 10 }, keys: [k.pub] }));
 const build = (v) => { fs.writeFileSync("package.json", JSON.stringify({ ...JSON.parse(keep["package.json"]), version: v })); execSync("npx electron-builder --win nsis --publish never", { stdio: ["ignore", "ignore", "inherit"] }); const b = fs.readFileSync("dist/OG-Battlegrounds-Setup.exe"); fs.writeFileSync(path.join(out, `${v}.exe`), b); fs.rmSync("dist", { recursive: true, force: true }); files[`${v}.exe`] = b; return { url: `${base}${v}.exe`, sha256: sha(b), size: b.length }; };
 say("Building three versions");
 const v1 = build("1.0.1"), v2 = build("1.0.2"); fs.writeFileSync("src/app/shell.js", 'throw new Error("broken on purpose");\n'); const v3 = build("1.0.3");

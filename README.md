@@ -48,7 +48,7 @@ An effect counts as confirmed only after it matched at least 3 moments in record
 ## Releasing the app
 Actions tab, App release, Run workflow. It proves the app on Windows first, then sends it to the owner's PC and nobody else. Nothing moves on by itself.
 
-Tried it and happy? Actions tab, Send to everyone, Run workflow. Every player gets it at their app's next check (every 3 hours), and so do new downloads. If it crashes for people, the hourly job pulls it back.
+Tried it and happy? Actions tab, Send to everyone, Run workflow. Every player gets it at their app's next check (every 5 minutes, never during a match), and so do new downloads. If it crashes for people, the hourly job pulls it back.
 
 The owner's PC is listed in `ops.json` under `first`, as a fingerprint of the `install` value in `%APPDATA%\OG Battlegrounds\prefs.json`: `node -e "import('./src/update/release.js').then(r=>console.log(r.mark('<install>')))"`. Add a line for each PC that should go first. An app older than 1.0.7 can't be told apart, so the owner installs 1.0.7 by hand once.
 

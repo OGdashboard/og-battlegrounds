@@ -33,8 +33,9 @@ export function decide({ turn, tier, price, gold = goldAt(turn), minion = 3 }, b
         return tier === 1 ? [step("pairs", 0, { sell: true }), step("else", 1)] : [step("two", 0, { sell: true }), step("none", 1), step("else", 0)];
     if (turn === 4 && tier === 1)
         return [step("pairs", 0), step("else", 1)];
+    // Up on turn 2: six Gold is two minions, and turn 5 pays for the upgrade and a third. Up on turn 3 (Jeef): six Gold is the upgrade.
     if (turn === 4 && tier === 2)
-        return [step("weak", 0), step("else", 1)];
+        return price < gold ? [step("none", 1), step("else", 0)] : [step("weak", 0), step("else", 1)];
     if (turn === 4)
         return [step("none", 1), step("else", 0)];
     const twice = tier < 5 && tier <= pace(turn) - 2 && price + base[tier] <= gold + 1;
@@ -46,7 +47,14 @@ export function decide({ turn, tier, price, gold = goldAt(turn), minion = 3 }, b
     const start = [step("weak", 0), step("triple", 1)];
     if (tier === 5 && turn >= LAST)
         return [...start, step("won", 1), step("else", 0)];
-    return tier < pace(turn) ? [...start, step("else", 1)] : [...start, step("none", 1), step("else", 0)];
+    // Jeef goes on to tier 4 with all of turn 5's Gold.
+    if (turn === 5 && tier === 3 && price === gold)
+        return [...start, step("else", 1)];
+    // Standard on turn 6: a good shop is worth one more turn on tier 3.
+    if (turn === 6 && tier === 3 && price === gold - 1)
+        return [...start, step("two", 0), step("else", 1)];
+    // All ten Gold for tier 5 can wait for turn 9.
+    return tier < pace(turn) && !(turn === 8 && price >= gold) ? [...start, step("else", 1)] : [...start, step("none", 1), step("else", 0)];
 }
 /** Where a choice leaves you at the start of the next turn. */
 export function next(s, to, base) {
@@ -78,15 +86,17 @@ export function spots(base) {
             p.sort((a, b) => a - b);
     return out;
 }
+/** The tier you start a turn on in the Standard opening. */
+export const onPace = (turn) => [1, 1, 2, 2, 2, 3, 4, 4, 5, 5][turn - 1];
 /** The price if you upgraded on pace, or the nearest one that can happen. */
 export function usual(turn, tier, base, prices) {
     if (!prices.length)
         return null;
-    const want = tier === 1 ? base[0] - (turn - 1) : base[tier - 1] - (turn - 2 * (tier - 1));
+    const want = tier === 1 ? base[0] - (turn - 1) : base[tier - 1] - (turn - [2, 5, 6, 8, 10][tier - 2]);
     return prices.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
 }
 /** The known openings, played out with the rules above: what sets each off, and the tier at the end of turns 1 to 8. */
-const OPENINGS = [["Standard", {}], ["Jeef", { 2: "pair" }], ["Warrior", { 2: "pair", 3: "pairs", 4: "pairs" }], ["3 on 3", { 3: "none" }], ["4 on 4", { 3: "none", 4: "none" }]];
+const OPENINGS = [["Standard", {}], ["Slow Standard", { 6: "two" }], ["Jeef", { 2: "pair" }], ["Warrior", { 2: "pair", 3: "pairs", 4: "pairs" }], ["3 on 3", { 3: "none" }], ["4 on 4", { 3: "none", 4: "none" }]];
 export const openings = (base) => OPENINGS.map(([name, picks]) => {
     let s = { turn: 1, tier: 1, price: base[0] };
     const tiers = Array.from({ length: 8 }, () => {

@@ -15,11 +15,11 @@ export class Library {
   constructor({ dir, base, keys, seed = [], fetch: f = fetch }) {
     Object.assign(this, { base, keys, fetch: f, file: path.join(dir, "wins.json"), cache: path.join(dir, "builds.json") });
     const own = readJson(this.file); this.mine = (own.runs ?? []).map((r) => cleanRun(r)).filter(Boolean); this.sent = own.sent ?? [];
-    // Logs read before the game log existed are read once more, for the matches that were no win.
-    this.read = own.v === 2 ? own.read ?? {} : {}; this.games = new Games(dir);
+    // Logs read before opponents' boards were kept are read once more.
+    this.read = own.v === 3 ? own.read ?? {} : {}; this.games = new Games(dir);
     const c = readJson(this.cache); this.seq = c.seq ?? 0; this.shared = (c.runs ?? seed).map((r) => cleanRun(r)).filter(Boolean);
   }
-  save() { writeJson(this.file, { v: 2, runs: this.mine, sent: this.sent, read: this.read }); }
+  save() { writeJson(this.file, { v: 3, runs: this.mine, sent: this.sent, read: this.read }); }
   add(run) { if (!run || this.mine.some((r) => r.id === run.id)) return false; this.mine = [run, ...this.mine].slice(0, MAX); this.memo = null; this.save(); return true; }
   /** The builds, from everyone's wins or only your own. Your matches are never counted twice. */
   comps(pack, who = "all") {

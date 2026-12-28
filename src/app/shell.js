@@ -15,7 +15,7 @@ import { report } from "./health.js";
 import { appUpdate, hand, skips, tried } from "./updater.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, "../.."), MIN = 60e3;
-const TALL = 430; // room for the list of opponents under the odds
+const TALL = 760; // room for every opponent and their last board under the odds
 const seed = () => { try { return JSON.parse(fs.readFileSync(path.join(root, "builds/seed.json"), "utf8")); } catch { return []; } };
 const locked = { contextIsolation: true, sandbox: true, nodeIntegration: false };
 
@@ -31,7 +31,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   // ---- the strip: always on top, never takes a click or the keyboard
   const strip = new BrowserWindow({ width: 640, height: TALL, frame: false, transparent: true, resizable: false, movable: false, focusable: false, skipTaskbar: true, show: false, title: "OG Battlegrounds odds", webPreferences: { ...locked, preload: path.join(here, "preload.cjs") } });
   strip.setAlwaysOnTop(true, "screen-saver"); strip.setIgnoreMouseEvents(true);
-  const place = () => { const d = screen.getAllDisplays().find((x) => x.id === pref.screen) ?? screen.getPrimaryDisplay(), { x, y, width } = d.bounds; strip.setBounds({ x: Math.round(x + width / 2 - 320), y, width: 640, height: TALL }); };
+  const place = () => { const d = screen.getAllDisplays().find((x) => x.id === pref.screen) ?? screen.getPrimaryDisplay(), { x, y, width, height } = d.bounds; strip.setBounds({ x: Math.round(x + width / 2 - 320), y, width: 640, height: Math.min(TALL, height) }); };
   place();
   for (const e of ["display-added", "display-removed", "display-metrics-changed"]) screen.on(e, () => { place(); tell(); });
   const show = (v) => {
@@ -89,16 +89,18 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   let log = null; // the game log's window
   const openGames = () => {
     if (log) { if (log.isMinimized()) log.restore(); return log.focus(); }
-    log = new BrowserWindow({ width: 940, height: 720, minWidth: 820, minHeight: 420, show: false, title: "OG Battlegrounds game log", icon: path.join(here, "ui/icon.png"), backgroundColor: "#1a0f08", autoHideMenuBar: true, webPreferences: { ...locked, preload: path.join(here, "ui/home.cjs") } });
+    log = new BrowserWindow({ width: 1080, height: 780, minWidth: 980, minHeight: 420, show: false, title: "OG Battlegrounds game log", icon: path.join(here, "ui/icon.png"), backgroundColor: "#1a0f08", autoHideMenuBar: true, webPreferences: { ...locked, preload: path.join(here, "ui/home.cjs") } });
     log.removeMenu(); revive(log);
     log.webContents.on("will-navigate", (e) => e.preventDefault());
     log.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     log.once("ready-to-show", () => log.show());
-    log.webContents.on("did-finish-load", games);
+    log.webContents.on("did-finish-load", () => { games(); match(); });
     log.on("closed", () => { log = null; });
     log.loadFile(path.join(here, "ui/games.html"));
   };
   const games = () => { if (log) try { log.webContents.send("state", { sessions: sessions(core.lib.games.list, core.store.pack) }); } catch (e) { core.emit("note", e.message); } };
+  /** Every opponent of the match being played, for the top of the game log. */
+  const match = () => { if (log) log.webContents.send("state", { foes: core.view.foes }); };
   const give = async () => { try { await share({ pref, lib: core.lib, url: cfg.wins }); } catch { /* next hour */ } };
 
   // ---- the small window: is it working, and the few things to choose
@@ -188,8 +190,8 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   core.on("game", games);
   core.on("win", () => { builds(); give(); });
 
-  let phase, plan;
-  core.on("view", (v) => { show(v); if (v.phase !== phase || v.plan !== plan) { plan = v.plan; builds(); } if (v.phase !== phase) { phase = v.phase; tell(); if (ready && !core.inMatch) change(); } });
+  let phase, plan, foes;
+  core.on("view", (v) => { show(v); if (v.foes !== foes) { foes = v.foes; match(); } if (v.phase !== phase || v.plan !== plan) { plan = v.plan; builds(); } if (v.phase !== phase) { phase = v.phase; tell(); if (ready && !core.inMatch) change(); } });
   for (const e of ["pack", "broken"]) core.on(e, () => { tell(); builds(); games(); });
   core.start(cfg.seconds.again * 1000);
   await setup();

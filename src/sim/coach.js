@@ -17,7 +17,9 @@ export function facts(x, pack) {
   const least = x.board.length ? Math.min(...x.board.map(value)) : 0, better = x.shop.filter((m) => own.has(m.card) || value(m) > least).length;
   return {
     pair: pairs + fresh >= 1, pairs: pairs + Math.min(fresh, 2) >= 2, two: better >= 2, none: better === 0,
-    weak: x.lost >= 2 || (x.life != null && x.life <= (x.cap ?? 0)), triple: x.hand.some((m) => m.atk !== undefined && !plain(m)), won: x.turn > 1 && x.lost === 0,
+    weak: x.lost >= 2 || (x.life != null && x.life <= (x.cap ?? 0)), triple: x.hand.some((m) => m.atk !== undefined && !plain(m)), shaky: x.lost >= 1 && x.life != null && x.life <= 2 * (x.cap ?? 0),
+    // One copy short of a triple from this very tier. What a build still needs, only the player knows.
+    need: [...own].some(([c, k]) => k === 2 && pack.cards[c]?.tier === x.tier), fresh: true, steady: true,
     else: true, always: true, token: false,
   };
 }
@@ -35,8 +37,8 @@ export function coach(x, pack, plan) {
     // A new turn: Bob's minions and the new price arrive a moment later.
     if (!x.shop.length) return null;
     const gold = x.gold ?? whole, f = facts(x, pack), all = decide({ turn: Math.min(10, x.turn), tier: x.tier, price, gold, minion }, base), step = all.find((s) => f[s.when]) ?? all.at(-1);
-    const up = step.to > x.tier, why = { weak: "you need a stronger board", triple: "golden minion waiting", none: "nothing better in the shop", two: "two better minions in the shop", pair: "you can make a pair", pairs: "you can have two pairs" }[step.when];
-    const todo = list([step.sell && `sell your weakest`, up && `upgrade to ${step.to}`, step.buy && `buy ${step.buy}`, step.roll === 1 && "a 1-Gold spell or a refresh", step.roll > 1 && `a ${step.roll}-Gold spell (or sell your weakest and buy 1 more)`, step.when === "triple" && "then play the golden minion"]);
+    const up = step.to > x.tier, why = { weak: "you need a stronger board", triple: "golden minion waiting", none: "nothing better in the shop", two: "two better minions in the shop", pair: "you can make a pair", pairs: "you can have two pairs", need: "one copy short of a triple", shaky: "build a safer board first", fresh: `first turn on ${x.tier}`, steady: "steady board" }[step.when];
+    const todo = list([step.sell && `sell your weakest`, up && `upgrade to ${step.to}`, step.buy && `buy ${step.buy}`, step.dig && `${step.dig} Gold on refreshes to find it`, step.roll === 1 && "a 1-Gold spell or a refresh", step.roll > 1 && `a ${step.roll}-Gold spell (or sell your weakest and buy 1 more)`, step.when === "triple" && "then play the golden minion"]);
     return { plan: { turn: x.turn, tier: x.tier, gold: x.gold, to: step.to }, text: `${gold} Gold: ${up ? "" : `stay on ${x.tier}, `}${todo}${why ? ` (${why})` : ""}` };
   }
   const left = x.gold;

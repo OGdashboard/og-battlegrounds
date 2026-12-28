@@ -5,7 +5,7 @@ const pack = JSON.parse(gunzipSync(fs.readFileSync(new URL("../live/current.json
 const base = [5, 7, 8, 11, 11], m = (card, atk, hp, x = {}) => ({ card, atk, hp, ...x });
 
 test("every answer spends all Gold, in every spot a match can reach", () => {
-  for (const [turn, t] of Object.entries(spots(base))) for (const [tier, l] of Object.entries(t)) for (const price of l.length ? l : [null]) for (const s of decide({ turn: +turn, tier: +tier, price }, base)) { assert.equal(goldAt(+turn) + s.sell, s.cost + 3 * s.buy + s.roll); next({ turn: +turn, tier: +tier, price }, s.to, base); }
+  for (const [turn, t] of Object.entries(spots(base))) for (const [tier, l] of Object.entries(t)) for (const price of l.length ? l : [null]) for (const s of decide({ turn: +turn, tier: +tier, price }, base)) { assert.equal(goldAt(+turn) + s.sell, s.cost + 3 * s.buy + s.roll + (s.dig ?? 0)); next({ turn: +turn, tier: +tier, price }, s.to, base); }
 });
 test("hero powers: turns they skip and turns they grow come from their own text", () => {
   assert.equal(skips(hero("A. F. Kay"), pack), 2); assert.equal(skips(hero("Eternus"), pack), 1); assert.deepEqual(spikes(hero("Buttons"), pack), [8]); assert.deepEqual(spikes(hero("Tickatus"), pack, 12), [4, 8, 12]); assert.deepEqual(spikes("nobody", pack), []);
@@ -33,6 +33,9 @@ test("the Gold line: what to do, then what is left", () => {
   const t3 = at({ turn: 3, tier: 2, gold: 5, price: 6, shop: [m("BG31_330", 1, 1)] }), first = coach(t3, pack); assert.match(first.text, /^5 Gold: sell your weakest, upgrade to 3/);
   assert.equal(coach({ ...t3, gold: 6 }, pack, first.plan).text, "6 Gold left: upgrade to 3"); assert.equal(coach({ ...t3, tier: 3, gold: 0, price: 7 }, pack, first.plan).text, "All Gold used");
   assert.match(coach({ ...t3, gold: 2 }, pack, { ...first.plan, to: 2 }).text, /^2 Gold left: buy a 2-Gold spell/); assert.match(coach({ ...t3, gold: 1 }, pack, first.plan).text, /^1 Gold left: buy a 1-Gold/);
+  const four = Object.values(pack.cards).find((c) => c.pool && c.type === "minion" && c.tier === 4 && !c.golden).id, t8 = at({ turn: 8, tier: 4, gold: 10, price: 9, cap: 15, life: 40, board: [m(four, 9, 9)] });
+  assert.match(coach(t8, pack).text, /upgrade to 5.*steady/); assert.match(coach({ ...t8, board: [m(four, 9, 9), m(four, 9, 9)] }, pack).text, /4 Gold on refreshes.*short of a triple/);
+  assert.match(coach({ ...t8, lost: 1, life: 30 }, pack).text, /stay on 4.*safer/); assert.match(coach({ ...t8, life: 15 }, pack).text, /stay on 4.*stronger/); assert.match(coach({ ...t8, price: 10 }, pack).text, /stay on 4.*first turn/);
   assert.equal(coach(at({ price: undefined }), pack), null); assert.equal(coach(at({ hero: hero("A. F. Kay") }), pack), null);
   assert.ok(facts(at({ turn: 6, lost: 2 }), pack).weak && facts(at({ hand: [m("BG20_100_G", 4, 2, { PREMIUM: 1 })] }), pack).triple);
 });

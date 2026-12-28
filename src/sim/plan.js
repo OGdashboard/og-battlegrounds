@@ -10,6 +10,9 @@ export function decide({ turn, tier, price, gold = goldAt(turn), minion = 3 }, b
     const step = (when, ups, o = {}) => {
         const cost = ups === 0 || price === null ? 0 : price + (ups === 2 ? base[tier] : 0);
         let left = gold - cost, sell = 0;
+        // Looking for one card: two minions' worth to buy, the rest to find it.
+        if (when === "need" && left > 2 * minion)
+            return { when, to: tier, sell, buy: 2, roll: 0, cost, dig: left - 2 * minion };
         if (left < 0 || o.sell) {
             left++;
             sell = 1;
@@ -38,23 +41,24 @@ export function decide({ turn, tier, price, gold = goldAt(turn), minion = 3 }, b
         return price < gold ? [step("none", 1), step("else", 0)] : [step("weak", 0), step("else", 1)];
     if (turn === 4)
         return [step("none", 1), step("else", 0)];
-    const twice = tier < 5 && tier <= pace(turn) - 2 && price + base[tier] <= gold + 1;
+    // From tier 4 the turn no longer decides, the board does. The first turn on a tier is for buying from it; after that:
+    // health first, then what is still missing on this tier, and only a steady board goes up.
+    if (tier >= 4)
+        return price === base[tier - 1] - 1 ? [step("triple", 1), step("fresh", 0)] : [step("weak", 0), step("triple", 1), step("need", 0), step("shaky", 0), step("steady", 1)];
+    const twice = tier <= pace(turn) - 2 && price + base[tier] <= gold + 1;
     if (twice)
         return [...(turn === 5 && tier === 1 ? [step("pairs", 0)] : []), step("weak", price <= gold - minion ? 1 : 0), step("else", 2)];
     // The upgrade costs no minion, or still leaves two: take it.
     if (gold - price >= 2 * minion || price <= gold && Math.floor((gold - price) / minion) === Math.floor(gold / minion))
         return [step("always", 1)];
     const start = [step("weak", 0), step("triple", 1)];
-    if (tier === 5 && turn >= LAST)
-        return [...start, step("won", 1), step("else", 0)];
     // Jeef goes on to tier 4 with all of turn 5's Gold.
     if (turn === 5 && tier === 3 && price === gold)
         return [...start, step("else", 1)];
     // Standard on turn 6: a good shop is worth one more turn on tier 3.
     if (turn === 6 && tier === 3 && price === gold - 1)
         return [...start, step("two", 0), step("else", 1)];
-    // All ten Gold for tier 5 can wait for turn 9.
-    return tier < pace(turn) && !(turn === 8 && price >= gold) ? [...start, step("else", 1)] : [...start, step("none", 1), step("else", 0)];
+    return tier < pace(turn) ? [...start, step("else", 1)] : [...start, step("none", 1), step("else", 0)];
 }
 /** Where a choice leaves you at the start of the next turn. */
 export function next(s, to, base) {
@@ -95,12 +99,12 @@ export function usual(turn, tier, base, prices) {
     const want = tier === 1 ? base[0] - (turn - 1) : base[tier - 1] - (turn - [2, 5, 6, 8, 10][tier - 2]);
     return prices.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
 }
-/** The known openings, played out with the rules above: what sets each off, and the tier at the end of turns 1 to 8. */
+/** The known openings, played out with the rules above: what sets each off, and the tier at the end of turns 1 to 7. They end on tier 4. */
 const OPENINGS = [["Standard", {}], ["Slow Standard", { 6: "two" }], ["Jeef", { 2: "pair" }], ["Warrior", { 2: "pair", 3: "pairs", 4: "pairs" }], ["3 on 3", { 3: "none" }], ["4 on 4", { 3: "none", 4: "none" }]];
 export const openings = (base) => OPENINGS.map(([name, picks]) => {
     let s = { turn: 1, tier: 1, price: base[0] };
-    const tiers = Array.from({ length: 8 }, () => {
-        const all = decide(s, base), pick = all.find((x) => x.when === picks[s.turn]) ?? all[all.length - 1];
+    const tiers = Array.from({ length: 7 }, () => {
+        const all = decide(s, base), pick = s.tier > 3 ? { to: s.tier } : all.find((x) => x.when === picks[s.turn]) ?? all[all.length - 1];
         s = next(s, pick.to, base);
         return pick.to;
     });

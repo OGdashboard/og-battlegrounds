@@ -15,14 +15,18 @@ og.onMouse((p) => { const b = $("#b").getBoundingClientRect(), on = !!p && !$("#
 const STAGE = { next: "Next fight", start: "This fight", live: "Live" };
 og.onView((v) => {
   const o = v.odds, w = o && o.text;
-  $("#b").hidden = !o && !v.notice && !v.plan;
-  $("#o").hidden = $("#k").hidden = !o;
+  $("#b").hidden = !o && !v.notice && !v.plan && !v.tip;
+  $("#o").hidden = $("#k").hidden = $("#d").hidden = !o;
   const next = (v.foes ?? []).find((r) => r.next && !r.out);
   put("#s", o && STAGE[o.stage] + (o.stage === "next" && next ? ` · ${next.name} · Tavern ${next.tier} · ${next.life} health` : ""));
-  put("#p", v.plan);
+  put("#p", v.plan); put("#g", v.tip);
+  // The turn a hero gets its big thing: said on that turn and the one before.
+  const soon = next && o?.stage === "next" ? (next.grows ?? []).find((t) => t === v.turn || t === v.turn + 1) : null;
+  put("#h", soon ? `${next.name} gets stronger ${soon === v.turn ? "this turn" : "next turn"}` : null);
   foes = v.foes ?? []; list();
   if (o) {
     put("#o .w", "Win " + w.win); put("#o .t", "Tie " + w.tie); put("#o .l", "Lose " + w.lose);
+    put("#d .m", w.mine && `Power ${w.mine} vs ${w.foes}`); put("#d .w", w.dealt && `Deal ${w.dealt}`); put("#d .l", w.taken && `Take ${w.taken}`);
     put("#k .w", w.kill === null ? "Ghost, can't be killed" : "You kill " + w.kill); put("#k .l", "You die " + w.die);
   }
   put("#n", o ? w.note || v.notice : v.notice);

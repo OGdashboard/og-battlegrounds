@@ -1,4 +1,5 @@
 /** Turns a fight into odds, and says honestly whether those odds can be trusted. */
+import { size } from "./heroes.js";
 import { prepare, simulate } from "./engine.js";
 
 /** Hidden counters whose size the log does give: which tribe they lift, and in which numbers. */
@@ -53,20 +54,31 @@ export function judge(fight, pack, opt = {}) {
   });
   // "Can't happen" is a fact, not an estimate: the damage limit is below what the hero has left.
   const can = (i) => fight.sides[i].life != null && fight.sides[i].life > 0 && (fight.cap == null || fight.cap >= fight.sides[i].life);
-  return { ...odds, canKill: can(1), canDie: can(0), ghost: !!fight.sides[1].ghost, estimate: d.length > 0, because: d };
+  return { ...odds, power: fight.sides.map(size), canKill: can(1), canDie: can(0), ghost: !!fight.sides[1].ghost, estimate: d.length > 0, because: d };
 }
 
 /** To the tenth of a percent, as worked out. */
 const pct = (x) => (x > 0 && x < 0.0005 ? "<0.1%" : x < 1 && x >= 0.9995 ? ">99.9%" : (x * 100).toFixed(1) + "%");
 /** An estimate shows its real number too, but never claims that something is certain. The note next to it says what it rests on. */
 const soft = (x) => (x < 0.0005 ? "<0.1%" : x >= 0.9995 ? ">99.9%" : pct(x));
+/** Adds one count of damage to another, weighted. */
+export function pour(into, from, w) { for (const d in from ?? {}) into[d] = (into[d] ?? 0) + from[d] * w; return into; }
+/** The damage to expect when this side wins: eight in ten such fights fall between low and high. */
+export function span(h) {
+  const l = Object.entries(h ?? {}).map(([d, p]) => [+d, p]).sort((a, b) => a[0] - b[0]), all = l.reduce((t, x) => t + x[1], 0);
+  if (!all) return null;
+  const at = (q) => { let t = 0; for (const [d, p] of l) if ((t += p) >= q * all - 1e-9) return d; return l.at(-1)[0]; };
+  return { low: at(0.1), mid: at(0.5), high: at(0.9) };
+}
 /** Adds another batch of played-out fights to an answer, so its numbers settle. */
 export function blend(a, b) {
   const n = a.runs ?? a.n ?? 1, m = b.n ?? 1, out = { ...b, runs: n + m };
   for (const k of ["win", "tie", "loss", "kill", "die"]) out[k] = (a[k] * n + b[k] * m) / (n + m);
-  for (const [k, w] of [["dealt", "win"], ["taken", "loss"]]) { const t = a[w] * n + b[w] * m; out[k] = t ? (a[k] * a[w] * n + b[k] * b[w] * m) / t : 0; }
+  out.hits = [0, 1].map((i) => pour(pour({}, a.hits?.[i], n / (n + m)), b.hits?.[i], m / (n + m)));
   return out;
 }
+const range = (h) => { const r = span(h); return r && (r.low === r.high ? `${r.mid}` : `${r.low}–${r.high}`); };
+const big = (n) => (n >= 10000 ? `${Math.round(n / 1000)}K` : n >= 1000 ? `${(n / 1000).toFixed(1)}K` : `${n}`);
 /** Everything the player reads, as short strings. `kill` is null against a player who is already out (a ghost board). */
 export function words(j) {
   const f = j.estimate ? soft : pct;
@@ -74,7 +86,7 @@ export function words(j) {
   const list = names.slice(0, 2).join(", ") + (names.length > 2 ? ` and ${names.length - 2} more` : "");
   const note = j.forecast ? (j.from ? `Forecast. You last saw their board on turn ${j.from}` : `Forecast from typical turn ${j.turn} boards`) : j.estimate ? `Estimate. ${list} not fully worked out` : "";
   // "Can't happen" is a fact even in an estimate, so it stays a plain 0%.
-  return { win: f(j.win), tie: f(j.tie), lose: f(j.loss), kill: j.ghost ? null : j.canKill ? f(j.kill) : "0%", die: j.canDie ? f(j.die) : "0%", dealt: j.dealt ? Math.round(j.dealt) : null, taken: j.taken ? Math.round(j.taken) : null, note };
+  return { win: f(j.win), tie: f(j.tie), lose: f(j.loss), kill: j.ghost ? null : j.canKill ? f(j.kill) : "0%", die: j.canDie ? f(j.die) : "0%", dealt: range(j.hits?.[0]), taken: range(j.hits?.[1]), mine: j.power ? big(j.power[0]) : null, foes: j.power ? (j.forecast ? "~" : "") + big(j.power[1]) : null, note };
 }
 /** The same on one line. */
 export function label(j) {

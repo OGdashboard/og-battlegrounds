@@ -19,6 +19,12 @@ A free, self-updating Hearthstone Battlegrounds helper by Original Gamers LLC. I
 | A few seconds before the first swing | "This fight" odds | Both real boards |
 | After every swing | "Live" odds | What is on screen. The log already holds the result by then; the app never reads it early, and a test proves it |
 
+**Power** is attack plus health of a whole board, yours against theirs (`~` = a guess). **Deal** and **Take** are the damage if you win or lose: eight in ten such fights fall in that range.
+
+**Gold line** (`src/sim/coach.js`): what to do with this turn's Gold, then what is still unspent. The rules are those of the site's Progression page (`src/sim/plan.js`, made from the site's `plan.ts`). Gold, upgrade price and shop are read from the log.
+
+**Heroes** (`src/sim/heroes.js`): turns a hero skips and fixed start-of-fight powers are played out, and the strip warns a turn before a hero gets its big thing. How strong a hero is beyond that is learned from the fights on this PC (`heroes.json`, never sent). It stays out of the odds until, tested on matches left out, it makes them better: with nine matches it made them worse.
+
 Point at the strip for every opponent's tavern tier, health and last board you saw.
 
 Each shows win, tie and lose, plus the chance you kill them and the chance you die (tavern tier + tiers left standing, against health + armor, with the early-game damage limit).

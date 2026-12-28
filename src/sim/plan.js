@@ -1,0 +1,98 @@
+// The rules of ogdashboard.com/battlegrounds/progression, made from lib/battlegrounds/plan.ts in the ogdashboard repository. Change them there first.
+export const LAST = 10;
+export const goldAt = (turn) => Math.min(10, turn + 2);
+/** The most damage a lost fight can do. */
+export const capAt = (turn) => (turn < 4 ? 5 : turn < 8 ? 10 : 15);
+/** The tier to be on when the turn ends. */
+const pace = (turn) => Math.min(6, 1 + Math.floor(turn / 2));
+/** Every answer spends all of the turn's Gold: it doesn't carry over. */
+export function decide({ turn, tier, price, gold = goldAt(turn), minion = 3 }, base) {
+    const step = (when, ups, o = {}) => {
+        const cost = ups === 0 || price === null ? 0 : price + (ups === 2 ? base[tier] : 0);
+        let left = gold - cost, sell = 0;
+        if (left < 0 || o.sell) {
+            left++;
+            sell = 1;
+        }
+        // One Gold short of a minion: your weakest pays for it. Not when the shop has nothing, and early on not when all you own is needed.
+        else if (left % minion === minion - 1 && when !== "none" && (ups > 0 ? turn > 2 : turn > 5)) {
+            left++;
+            sell = 1;
+        }
+        return { when, to: tier + ups, sell, buy: Math.floor(left / minion), roll: left % minion, cost };
+    };
+    if (price === null)
+        return [step("always", 0)];
+    if (turn === 1)
+        return [step("token", 0), step("else", 0)];
+    if (price > gold + 1)
+        return [step("always", 0)];
+    if (turn === 2)
+        return [step("pair", 0), step("else", 1)];
+    if (turn === 3)
+        return tier === 1 ? [step("pairs", 0, { sell: true }), step("else", 1)] : [step("two", 0, { sell: true }), step("none", 1), step("else", 0)];
+    if (turn === 4 && tier === 1)
+        return [step("pairs", 0), step("else", 1)];
+    if (turn === 4 && tier === 2)
+        return [step("weak", 0), step("else", 1)];
+    if (turn === 4)
+        return [step("none", 1), step("else", 0)];
+    const twice = tier < 5 && tier <= pace(turn) - 2 && price + base[tier] <= gold + 1;
+    if (twice)
+        return [...(turn === 5 && tier === 1 ? [step("pairs", 0)] : []), step("weak", price <= gold - minion ? 1 : 0), step("else", 2)];
+    // The upgrade costs no minion, or still leaves two: take it.
+    if (gold - price >= 2 * minion || price <= gold && Math.floor((gold - price) / minion) === Math.floor(gold / minion))
+        return [step("always", 1)];
+    const start = [step("weak", 0), step("triple", 1)];
+    if (tier === 5 && turn >= LAST)
+        return [...start, step("won", 1), step("else", 0)];
+    return tier < pace(turn) ? [...start, step("else", 1)] : [...start, step("none", 1), step("else", 0)];
+}
+/** Where a choice leaves you at the start of the next turn. */
+export function next(s, to, base) {
+    const turn = Math.min(LAST, s.turn + 1);
+    return { turn, tier: to, price: to > 5 ? null : Math.max(0, (to === s.tier ? s.price : base[to - 1]) - 1) };
+}
+/** Every tier and price you can start a turn with, selling at most one minion a turn. The last entry stands for turn 10 and later. */
+export function spots(base) {
+    const out = {};
+    let now = [{ turn: 1, tier: 1, price: base[0] }];
+    const note = (l) => l.forEach(({ turn, tier, price }) => { const p = ((out[turn] ??= {})[tier] ??= []); if (price !== null && !p.includes(price))
+        p.push(price); });
+    for (let turn = 1; turn < 24; turn++) {
+        note(now);
+        const seen = new Map();
+        for (const s of now) {
+            const add = (to) => { const n = next(s, to, base); seen.set(`${n.tier}/${n.price}`, n); };
+            add(s.tier);
+            if (s.price === null || s.price > goldAt(s.turn) + 1)
+                continue;
+            add(s.tier + 1);
+            if (s.tier < 5 && s.price + base[s.tier] <= goldAt(s.turn) + 1)
+                add(s.tier + 2);
+        }
+        now = Array.from(seen.values());
+    }
+    for (const t of Object.values(out))
+        for (const p of Object.values(t))
+            p.sort((a, b) => a - b);
+    return out;
+}
+/** The price if you upgraded on pace, or the nearest one that can happen. */
+export function usual(turn, tier, base, prices) {
+    if (!prices.length)
+        return null;
+    const want = tier === 1 ? base[0] - (turn - 1) : base[tier - 1] - (turn - 2 * (tier - 1));
+    return prices.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
+}
+/** The known openings, played out with the rules above: what sets each off, and the tier at the end of turns 1 to 8. */
+const OPENINGS = [["Standard", {}], ["Jeef", { 2: "pair" }], ["Warrior", { 2: "pair", 3: "pairs", 4: "pairs" }], ["3 on 3", { 3: "none" }], ["4 on 4", { 3: "none", 4: "none" }]];
+export const openings = (base) => OPENINGS.map(([name, picks]) => {
+    let s = { turn: 1, tier: 1, price: base[0] };
+    const tiers = Array.from({ length: 8 }, () => {
+        const all = decide(s, base), pick = all.find((x) => x.when === picks[s.turn]) ?? all[all.length - 1];
+        s = next(s, pick.to, base);
+        return pick.to;
+    });
+    return { name, picks: Object.entries(picks).map(([turn, when]) => ({ turn: +turn, when })), tiers };
+});

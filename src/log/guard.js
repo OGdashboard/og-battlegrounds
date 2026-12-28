@@ -28,7 +28,7 @@ export class LogGuard {
     this.shownRe = new RegExp(spec.shown);
     // A new match while the last one never ended: Hearthstone was closed or lost its connection.
     const rec = (this.rec = new Recorder());
-    return new LiveWatcher(spec, { phase: pass("phase"), game: () => { this.cutOff(); rec.reset(); }, play: (x) => rec.play(x.card, x.turn), foes: pass("foes"), shop: pass("shop"), over: (end) => { const r = rec.done(about(end)); if (this.features.live) { on.game?.(rec.game(about(end))); on.run?.(r); } rec.reset(); },
+    return new LiveWatcher(spec, { phase: pass("phase"), game: () => { this.cutOff(); rec.reset(); }, play: (x) => rec.play(x.card, x.turn), foes: pass("foes"), shop: pass("shop"), shopping: pass("shopping"), over: (end) => { const r = rec.done(about(end)); if (this.features.live) { on.game?.(rec.game(about(end))); on.run?.(r); } rec.reset(); },
       start: (f) => { rec.fight(about(f)); this.liveStarts = (this.liveStarts ?? 0) + 1; pass("start")(f); }, live: pass("live"), tavern: pass("tavern") });
   }
   /** The match stops here without an ending. What was seen of it still goes in the game log. */
@@ -50,6 +50,8 @@ export class LogGuard {
     if (!this.tried && this.lines.length < KEEP) this.lines.push(line);
     this.w.feed(line);
     if (this.features.live && line.includes("PowerTaskList")) {
+      // Only the other stream says which name is which player. Without that, what happens to a player (their Gold) can't be placed.
+      this.v.parser.names = this.w.parser.names;
       this.v.feed(line);
       if (/PowerTaskList\W*\w*Power(?!List)\w*\W/.test(line) && !this.shownRe.test(line.trimEnd()) && ++this.unread === 200) { if (!this.tried) this.repair(); else this.off("live", "on-screen format changed"); return; }
     }
@@ -69,7 +71,7 @@ export class LogGuard {
       if (s.power >= 100 && s.known / s.power > 0.98 && s.foreign < 0.02 * s.power) {
         this.w = this.watcher(spec); this.v = this.screen(spec); this.unread = 0;
         const lines = this.lines; this.lines = [];
-        for (const l of lines) { this.w.feed(l); this.v?.feed(l); }
+        for (const l of lines) { this.w.feed(l); if (this.v) { this.v.parser.names = this.w.parser.names; this.v.feed(l); } }
         this.repaired = i + 1;
         this.on.repaired?.(this.repaired);
         return true;

@@ -5,15 +5,15 @@
  * It reads only lines written as things are shown. The log knows each result early; this never looks.
  */
 import { LogParser } from "./parser.js";
-import { capOf, rival, rivals, snapshot, standing } from "./fights.js";
+import { capOf, purse, rival, rivals, snapshot, standing } from "./fights.js";
 
 export class LiveWatcher {
-  /** on.phase("tavern"|"fight"|"over"), on.start(f), on.live(f), on.tavern(f), on.play({ card, turn }), on.foes(list), on.over(end); f.from = the turn their board was last seen */
+  /** on.phase("tavern"|"fight"|"over"), on.start(f), on.live(f), on.tavern(f), on.play({ card, turn }), on.foes(list), on.shopping(x), on.over(end); f.from = the turn their board was last seen */
   constructor(spec, on = {}) {
     this.on = on;
     this.seen = new Map();
     this.parser = new LogParser({ ...spec, line: spec.shown }, {
-      game: () => { this.seen.clear(); this.armed = false; this.f = null; this.phase = null; this.lastTavern = ""; this.lastFoes = ""; this.on.game?.(); this.set("tavern"); },
+      game: () => { this.seen.clear(); this.armed = false; this.f = null; this.phase = null; this.lastTavern = ""; this.lastFoes = ""; this.lastShop = ""; this.on.game?.(); this.set("tavern"); },
       fightArm: () => { if (!this.f) this.armed = true; },
       step: (v, p) => {
         if (v === "MAIN_START" && this.armed) this.begin(p);
@@ -80,18 +80,25 @@ export class LiveWatcher {
     if (key !== this.lastFoes) { this.lastFoes = key; this.on.foes?.(l); }
   }
   end() { this.armed = false; this.f = null; this.cur = null; this.set("tavern"); }
+  /** Everything a buying decision needs. Apart from the odds, so a refresh doesn't start those over. */
+  shop(p, me) {
+    if (!this.on.shopping) return;
+    const x = { turn: (p.turn + 1) / 2, cap: capOf(p), hero: me.hero, life: me.life, tier: me.tier, board: me.minions, hand: me.hand, ...purse(p) }, key = JSON.stringify(x);
+    if (key !== this.lastShop) { this.lastShop = key; this.on.shopping(x); }
+  }
   /** Your board now, their board then. Only sent on when something that matters has changed. */
   tavern(p) {
     if (this.f || this.armed || this.phase !== "tavern" || !p.players.length || p.turn < 1 || p.turn % 2 === 0) return;
     this.foes(p);
     const [me] = snapshot(p), heroE = [...p.ents.values()].find((e) => e.tags.CARDTYPE === "HERO" && e.tags.ZONE === "PLAY" && e.tags.CONTROLLER === p.players[0].pid);
+    this.shop(p, me);
     const next = heroE?.tags.NEXT_OPPONENT_PLAYER_ID;
     if (!next) return;
     const turn = (p.turn + 1) / 2, old = this.seen.get(next), r = rival(p, next);
     const key = JSON.stringify([next, turn, capOf(p), me.life, me.tier, r, me.minions, me.auras, me.extras]);
     if (key === this.lastTavern) return;
     this.lastTavern = key;
-    const foe = { minions: [], ...old?.side, ghost: undefined, life: r?.life ?? old?.side.life ?? null, tier: r?.tier || old?.side.tier || me.tier };
+    const foe = { minions: [], ...old?.side, hero: r?.hero ?? old?.side.hero ?? "", ghost: undefined, life: r?.life ?? old?.side.life ?? null, tier: r?.tier || old?.side.tier || me.tier };
     if (r && r.life <= 0) { foe.ghost = true; foe.life = null; }
     this.on.tavern?.({ type: p.gameType, turn, cap: capOf(p), sides: [me, foe], from: old?.turn });
   }

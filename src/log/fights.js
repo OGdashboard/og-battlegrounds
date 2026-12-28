@@ -22,6 +22,18 @@ export function rival(p, pid) {
   return e ? { hero: e.cardId, life: life(e), tier: e.tags.PLAYER_TECH_LEVEL ?? 1 } : null;
 }
 
+/** Your Gold, what the upgrade costs, and the minions on offer. Gold and price are left out when the log doesn't say. */
+export function purse(p) {
+  const me = p.players[0], t = p.ents.get(me?.id)?.tags ?? {}, shop = [], out = {};
+  for (const e of p.ents.values()) {
+    if (e.tags.ZONE !== "PLAY" || !e.cardId) continue;
+    if (e.tags.CARDTYPE === "MINION" && e.tags.CONTROLLER !== me?.pid) shop.push({ card: e.cardId, atk: e.tags.ATK ?? 0, hp: e.tags.HEALTH ?? 0 });
+    else if (/^TB_BaconShopTechUp\d+_Button$/.test(e.cardId) && Number.isFinite(e.tags.COST)) out.price = e.tags.COST;
+  }
+  if (Number.isFinite(t.RESOURCES)) out.gold = Math.max(0, t.RESOURCES + (t.TEMP_RESOURCES ?? 0) - (t.RESOURCES_USED ?? 0));
+  return { ...out, shop };
+}
+
 /** All opponents on the leaderboard, best place first. `next` marks who you fight next. */
 export function rivals(p) {
   const me = p.players[0]?.pid, out = new Map(), own = [...p.ents.values()].find((e) => e.tags.CARDTYPE === "HERO" && e.tags.ZONE === "PLAY" && e.tags.CONTROLLER === me);
@@ -115,7 +127,7 @@ export class FightWatcher {
   gameDef(p) { return p.ents.get(p.gameId)?.tags.PROPOSED_DEFENDER ?? -1; }
   begin(p) {
     this.armed = false;
-    this.f = { game: this.game, build: p.build, type: p.gameType, turn: p.turn / 2, cap: capOf(p), sides: snapshot(p), trace: [] };
+    this.f = { game: this.game, build: p.build, type: p.gameType, seed: p.ents.get(p.gameId)?.tags.GAME_SEED, turn: p.turn / 2, cap: capOf(p), sides: snapshot(p), trace: [] };
     this.on.phase?.("fight");
     this.on.fight?.(this.f);
   }

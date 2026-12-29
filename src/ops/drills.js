@@ -5,7 +5,7 @@
  */
 import fs from "node:fs"; import http from "node:http"; import os from "node:os"; import path from "node:path"; import rl from "node:readline"; import assert from "node:assert/strict";
 import { newKeys, packUp, seal } from "../pack/format.js"; import { buildPack } from "../pack/build.js"; import { watch } from "./watch.js"; import { fights as load } from "./files.js"; import { letter } from "./notify.js";
-import { Core } from "../app/core.js"; import { launch, shepherd, decide, bucket } from "../update/release.js"; import { judge, label } from "../sim/judge.js"; import { LogGuard, UPDATING } from "../log/guard.js";
+import { Core } from "../app/core.js"; import { launch, shepherd, decide, everyone, mark } from "../update/release.js"; import { judge, label } from "../sim/judge.js"; import { LogGuard, UPDATING } from "../log/guard.js";
 
 const [oldXml, newXml, log] = process.argv.slice(2), A = fs.readFileSync(oldXml, "utf8"), B = fs.readFileSync(newXml, "utf8");
 const F = load(), keys = newKeys(), tmp = fs.mkdtempSync(path.join(os.tmpdir(), "drill-"));
@@ -93,17 +93,16 @@ const leak = JSON.stringify(big.notices); assert.ok(!/[A-Z][a-z]+#\d/.test(leak)
 // ---------------------------------------------------------------------------------------------
 drill("5. A bad app release");
 const H = 3600e3, t0 = Date.parse("2027-01-10T00:00:00Z"), people = Array.from({ length: 10000 }, (_, i) => ({ install: "pc" + i, version: "1.0.0" }));
-let note = launch(launch(null, "1.0.0", {}, t0), "1.1.0", {}, t0); const got = (n) => people.filter((p) => decide(p, n)?.to === "1.1.0").length;
-step(`Version 1.1.0 goes to ${note.percent}% first: ${got(note)} of 10,000 pretend players.`);
-const base1 = { sessions: 900, crashes: 4, simErrors: 1 };
-let s = shepherd(note, { "1.0.0": base1, "1.1.0": { sessions: 40, crashes: 6, simErrors: 0 } }, t0 + 3 * H); assert.ok(s.stopped);
-const hit = people.filter((p) => bucket(p.install, "1.1.0") < 5).map((p) => ({ ...p, version: "1.1.0" }));
-assert.ok(hit.every((p) => decide(p, s.note)?.to === "1.0.0") && got(s.note) === 0);
-step(`Three hours later, 6 crashes in 40 sessions: ${s.did}. All ${hit.length} who had it are sent back, nobody else gets it.`);
-let n2 = launch({ ...s.note }, "1.1.1", {}, t0 + 48 * H), t = t0 + 48 * H; const seen = [n2.percent];
-for (let k = 0; k < 5 && n2.stable !== "1.1.1"; k++) { t += 25 * H; n2 = shepherd(n2, { "1.0.0": base1, "1.1.1": { sessions: 60, crashes: 0, simErrors: 0 } }, t).note; seen.push(n2.stable === "1.1.1" ? "stable" : n2.percent); }
-assert.deepEqual(seen, [5, 25, 100, "stable"]); step(`The fixed 1.1.1 climbs by itself, one day per step: 5%, 25%, 100%, then it becomes the stable version.`);
-const hold = shepherd(launch({ ...s.note }, "1.1.2", {}, t0), null, t0 + 99 * H); assert.ok(!hold.moved); step(`Error counts unreachable: ${hold.did}. It never climbs blind.`);
+const first = [mark("pc0")], base1 = { sessions: 900, crashes: 4, simErrors: 1 }, got = (n) => people.filter((p) => decide(p, n)?.to === n.version);
+let note = launch(launch(null, "1.0.0", {}, { now: t0 }), "1.1.0", {}, { first, now: t0 });
+assert.deepEqual(got(note).map((p) => p.install), ["pc0"]); step(`Version 1.1.0 goes to the owner's PC: ${got(note).length} of 10,000 pretend players.`);
+assert.equal(shepherd(note, { "1.0.0": base1, "1.1.0": { sessions: 60, crashes: 0, simErrors: 0 } }, t0 + 999 * H).note, note); step("Six weeks later it is still only there. Nothing moves on by itself.");
+note = everyone(note, t0 + H); assert.equal(got(note).length, 10000); step("The owner sends it to everyone: all 10,000 are offered it.");
+const s = shepherd(note, { "1.0.0": base1, "1.1.0": { sessions: 40, crashes: 6, simErrors: 0 } }, t0 + 3 * H); assert.ok(s.stopped);
+assert.ok(people.every((p) => decide({ ...p, version: "1.1.0" }, s.note)?.to === "1.0.0") && !got(s.note).length);
+step(`Two hours later, 6 crashes in 40 sessions: ${s.did}. Whoever had it is sent back, nobody else gets it.`);
+const n2 = everyone(launch(s.note, "1.1.1", {}, { first, now: t0 + 48 * H }), t0 + 50 * H), done = shepherd(n2, { "1.0.0": base1, "1.1.1": { sessions: 60, crashes: 0, simErrors: 0 } }, t0 + 75 * H); assert.equal(done.note.stable, "1.1.1");
+step(`The fixed 1.1.1 goes the same way: the owner first, then everyone. A quiet day later, ${done.did}.`);
 
 // ---------------------------------------------------------------------------------------------
 drill("Extra: a patch the watcher cannot fix");

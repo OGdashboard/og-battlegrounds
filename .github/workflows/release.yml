@@ -1,5 +1,5 @@
 name: App release
-# Proves the app on Windows, builds the installer, tries that exact file, then starts it at 5% of players. The hourly watcher takes it from there.
+# Proves the app on Windows, builds the installer, tries that exact file, then sends it to the owner's PC only. "Send to everyone" does the rest.
 on:
   workflow_dispatch:
 permissions: {}

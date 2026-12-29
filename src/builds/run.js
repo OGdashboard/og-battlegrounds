@@ -6,23 +6,27 @@ import { createHash } from "node:crypto";
 import { entry } from "./games.js";
 
 export const LIMIT = 4; // top 4 counts as a win in Battlegrounds
+/** A minion as it is kept: card, attack, health, golden. */
+export const slim = (m) => [m.card, m.atk, m.hp, m.PREMIUM ? 1 : 0];
 const CARD = /^[A-Za-z0-9_]{1,48}$/, whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
 
 /** Collects a match from LiveWatcher's events. */
 export class Recorder {
   constructor() { this.reset(); }
-  reset() { this.turns = []; this.results = []; this.seed = this.type = undefined; this.played = new Map(); this.x = new Set(); this.buys = []; }
+  reset() { this.turns = []; this.results = []; this.seed = this.type = undefined; this.played = new Map(); this.x = new Set(); this.foes = new Map(); this.buys = []; }
   play(card, turn) { if (!this.played.has(turn)) this.played.set(turn, []); this.played.get(turn).push(card); }
   buy(card, turn) { if (this.buys.length < 300) this.buys.push([turn, card]); }
   fight(f) {
-    const s = f.sides[0];
+    const [s, foe] = f.sides;
     this.seed ??= f.seed; this.type = f.type ?? this.type;
     if (this.turns.at(-1)?.t === f.turn) return;
+    // Heroes and boards only. A ghost is nobody's last board.
+    if (foe?.who && !foe.ghost) this.foes.set(foe.who, { who: foe.who, hero: foe.hero, t: f.turn, tier: foe.tier, b: foe.minions.map(slim) });
     for (const e of s.extras ?? []) if (/TRINKET|QUEST/.test(e.type)) this.x.add(e.card);
-    this.turns.push({ t: f.turn, hero: s.hero, tier: s.tier, life: s.life ?? 0, b: s.minions.map((m) => [m.card, m.atk, m.hp, m.PREMIUM ? 1 : 0]), p: (this.played.get(f.turn) ?? []).slice(0, 40) });
+    this.turns.push({ t: f.turn, hero: s.hero, tier: s.tier, life: s.life ?? 0, b: s.minions.map(slim), p: (this.played.get(f.turn) ?? []).slice(0, 40) });
   }
   /** Any match, won or lost, as a line in the game log. Without `end` it was cut off before it was over. */
-  game(end) { return entry({ ...this, seed: end?.seed ?? this.seed }, { type: this.type, ...end, ended: !!end }); }
+  game(end) { return entry({ ...this, foes: [...this.foes.values()], seed: end?.seed ?? this.seed }, { type: this.type, ...end, ended: !!end }); }
   /** The record, or null when the match was lost, left early, or not seen from its first turns. */
   done({ place, hero, seed, build, type }) {
     const { turns, x } = this;

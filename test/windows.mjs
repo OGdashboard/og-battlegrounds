@@ -4,7 +4,7 @@
  * Changes files in this folder while it runs, so it belongs on a throwaway machine: .github/workflows/try.yml.
  */
 import assert from "node:assert/strict"; import { execFileSync, execSync, spawn } from "node:child_process"; import fs from "node:fs"; import http from "node:http"; import os from "node:os"; import path from "node:path";
-import { newKeys, seal, sha } from "../src/pack/format.js"; import { launch, shepherd } from "../src/update/release.js";
+import { newKeys, seal, sha } from "../src/pack/format.js"; import { everyone, launch, mark, shepherd } from "../src/update/release.js";
 if (!process.env.CI) throw new Error("Only for the build machine");
 
 const PORT = 8099, base = `http://127.0.0.1:${PORT}/`, k = newKeys(), out = fs.mkdtempSync(path.join(os.tmpdir(), "og-")), files = {}, got = [], wins = [], asked = [];
@@ -16,7 +16,7 @@ process.on("uncaughtException", (e) => { console.log(e, { boot: json("boot.json"
 // ---- three installers: two good ones and one whose window code is broken
 const read = (f) => fs.readFileSync(f, "utf8"), keep = Object.fromEntries(["package.json", "src/app/config.json", "src/app/shell.js"].map((f) => [f, read(f)]));
 fs.mkdirSync("build", { recursive: true }); fs.copyFileSync("live/current.json.gz", "build/bundled.json.gz");
-fs.writeFileSync("src/app/config.json", JSON.stringify({ base, download: base, health: base + "health", wins: base + "wins", seconds: { settle: 8, update: 4, again: 10 }, keys: [k.pub] }));
+fs.writeFileSync("src/app/config.json", JSON.stringify({ base, download: base, health: base + "health", wins: base + "wins", seconds: { settle: 8, update: 4, again: 10, release: 10 }, keys: [k.pub] }));
 const build = (v) => { fs.writeFileSync("package.json", JSON.stringify({ ...JSON.parse(keep["package.json"]), version: v })); execSync("npx electron-builder --win nsis --publish never", { stdio: ["ignore", "ignore", "inherit"] }); const b = fs.readFileSync("dist/OG-Battlegrounds-Setup.exe"); fs.writeFileSync(path.join(out, `${v}.exe`), b); fs.rmSync("dist", { recursive: true, force: true }); files[`${v}.exe`] = b; return { url: `${base}${v}.exe`, sha256: sha(b), size: b.length }; };
 say("Building three versions");
 const v1 = build("1.0.1"), v2 = build("1.0.2"); fs.writeFileSync("src/app/shell.js", 'throw new Error("broken on purpose");\n'); const v3 = build("1.0.3");
@@ -59,15 +59,17 @@ console.log("   " + (await strip.js("document.body.innerText")).replace(/\n+/g, 
 const mouse = (x, y) => execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(${x},${y}); [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width`], { encoding: "utf8" });
 const wide = +mouse(5, 500).trim(), listed = () => strip.js("!document.getElementById('f').hidden");
 assert.equal(await listed(), false); mouse(wide >> 1, 25);
-await until("the mouse on the strip opens the list of opponents", listed, 10); assert.match(await strip.js("document.getElementById('f').innerText"), /Tavern 1/); picture("foes", await strip.shot());
+await until("the mouse on the strip opens the list of opponents", listed, 10); assert.match(await strip.js("document.getElementById('f').innerText"), /Tavern 1[\s\S]*Not fought yet/); ok("the log already holds the fight, but nothing is told before the screen shows it");
 mouse(5, 500); await until("and it closes again", async () => !(await listed()), 10);
-fs.appendFileSync(file, line("PowerTaskList", [...fight, "TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END", "TAG_CHANGE Entity=GameEntity tag=STEP value=FINAL_GAMEOVER"]).join("\r\n") + "\r\n");
+fs.appendFileSync(file, line("PowerTaskList", fight).join("\r\n") + "\r\n"); mouse(wide >> 1, 25);
+await until("once the fight is on screen, the list shows the opponent's board", async () => (await listed()) && / 3\/4/.test(await strip.js("document.getElementById('f').innerText")), 15); picture("foes", await strip.shot()); mouse(5, 500);
+fs.appendFileSync(file, line("PowerTaskList", ["TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END", "TAG_CHANGE Entity=GameEntity tag=STEP value=FINAL_GAMEOVER"]).join("\r\n") + "\r\n");
 await until("and it is gone after the match", async () => (await strip.js("document.visibilityState")) === "hidden", 15);
 
 say("Game log");
 await until("the finished match is written down", () => json("data/games.json")?.games?.length === 1, 10);
 await home.js("document.getElementById('games').click()"); let logged; await until("its window opens", async () => (logged = await cdp("games.html")), 15);
-await until("and shows this session", async () => /This session[\s\S]*1 game/.test(await logged.js("document.body.innerText")), 15); picture("games", await logged.shot());
+await until("and shows this session", async () => /This session[\s\S]*1 game/.test(await logged.js("document.body.innerText")), 15); assert.match(await logged.js("document.body.innerText"), /Your final board[\s\S]*Opponents, last time you fought[\s\S]*Turn 1[\s\S]*3\/4/); ok("with your final board and the opponent's last one"); picture("games", await logged.shot());
 
 say("Builds");
 await home.js("document.getElementById('builds').click()"); let shown; await until("the window opens", async () => (shown = await cdp("builds.html")), 15);
@@ -80,11 +82,13 @@ await home.js("document.getElementById('buys').click()"); let bought; await unti
 await until("and says what it has", async () => /No shared games|Play a match|game/.test(await bought.js("document.getElementById('note').innerText")), 15);
 await bought.js("document.querySelector('#turns button:nth-child(4)').click()"); await until("a turn can be picked", async () => (await bought.js("document.querySelector('#turns button:nth-child(4)').getAttribute('aria-pressed')")) === "true", 10); picture("buys", await bought.shot());
 await bought.js("document.getElementById('spell').click()"); await until("spells have their own list", async () => (await bought.js("document.getElementById('spell').getAttribute('aria-pressed')")) === "true", 10);
-assert.equal(json("prefs.json").buys, null); ok("purchases are not shared without a yes");
+assert.equal(json("prefs.json").buys, null); assert.ok(json("prefs.json").told > 0); assert.equal(await home.js("document.getElementById('news').hidden"), false); ok("the app says that purchases are shared");
+await home.js("document.getElementById('off').click()"); await until("one click turns it off", () => json("prefs.json").buys === false, 10); await until("and the note is gone", () => home.js("document.getElementById('news').hidden && !document.getElementById('buysShare').checked"), 10);
 
 say("An update");
-publish({ ...launch(note, "1.0.2", v2), percent: 100 });
-await until("1.0.2 installs itself and runs", on("1.0.2"), 150);
+publish(launch(note, "1.0.2", v2, { first: [mark("some other PC")] })); await sleep(25000); assert.ok(on("1.0.1")()); ok("a version meant for the owner's PC stays away from this one");
+publish(launch({ ...note, percent: 0 }, "1.0.2", v2, { first: [mark(json("prefs.json").install)] }));
+await until("the owner's PC gets it: 1.0.2 installs itself and runs", on("1.0.2"), 150); publish(everyone(note)); assert.equal(note.percent, 100);
 assert.equal(json("prefs.json").tries, undefined); assert.equal(json("prefs.json").bad, undefined); assert.equal(json("boot.json").falls, undefined); ok("at the first try, without a stumble"); assert.equal(json("prefs.json").reports, true); ok("settings survive");
 
 say("An update that was tampered with");
@@ -94,7 +98,7 @@ const before = asked.length; await until("it is downloaded", () => asked.slice(b
 assert.ok(on("1.0.2")()); assert.ok(!fs.readdirSync(data).some((f) => /setup-1\.0\.9/.test(f))); ok("and refused: 1.0.2 keeps running and the file is not kept");
 
 say("A release that is pulled back");
-const pulled = shepherd({ ...launch({ ...note, stable: "1.0.1", files: { "1.0.1": v1 } }, "1.0.2", v2), percent: 25 }, { "1.0.1": { sessions: 100, crashes: 0, simErrors: 0 }, "1.0.2": { sessions: 40, crashes: 9, simErrors: 0 } }); assert.ok(pulled.stopped);
+const pulled = shepherd({ ...launch({ ...note, percent: 0, stable: "1.0.1", files: { "1.0.1": v1 } }, "1.0.2", v2), percent: 100 }, { "1.0.1": { sessions: 100, crashes: 0, simErrors: 0 }, "1.0.2": { sessions: 40, crashes: 9, simErrors: 0 } }); assert.ok(pulled.stopped);
 publish(pulled.note);
 await until("the PC goes back to 1.0.1", on("1.0.1"), 150);
 

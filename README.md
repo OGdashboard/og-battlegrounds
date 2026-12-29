@@ -7,7 +7,7 @@ A free, self-updating Hearthstone Battlegrounds helper by Original Gamers LLC. I
 |---|---|
 | Card data, effects, log patterns, guides | Signed packs in `live/site`, served by GitHub Pages |
 | New patches | `.github/workflows/watch.yml`, hourly |
-| App versions | `.github/workflows/release.yml`, then 5%, 25%, 100% by the hourly job |
+| App versions | `.github/workflows/release.yml` sends one to the owner's PC only. `.github/workflows/everyone.yml` sends it to everyone |
 | AI-written effects | `.github/workflows/effects.yml`, off while `aiMonthlyCapUSD` in `ops.json` is 0 |
 | Proof on Windows | `test/windows.mjs`, run before every release: install, a match, an update, a tampered update, a rollback, a version that won't start |
 | Kill switch | Actions tab, Patch watcher, Disable workflow. Players keep the last good data |
@@ -19,7 +19,7 @@ A free, self-updating Hearthstone Battlegrounds helper by Original Gamers LLC. I
 | A few seconds before the first swing | "This fight" odds | Both real boards |
 | After every swing | "Live" odds | What is on screen. The log already holds the result by then; the app never reads it early, and a test proves it |
 
-Point at the strip for every opponent's tavern tier, health and last board you saw.
+Point at the strip for every opponent's tavern tier, health and the board they had the last time you fought them.
 
 Each shows win, tie and lose, plus the chance you kill them and the chance you die (tavern tier + tiers left standing, against health + armor, with the early-game damage limit).
 
@@ -42,18 +42,22 @@ Every purchase is read from the log with its turn (`src/builds/buys.js`). The wi
 | Question | Answer |
 |---|---|
 | Why not just the best average place? | Only players doing well reach the late turns, so late buys always look good. "Best turn" compares with everyone who got to that turn |
-| What is shared? | Cards, turns and place, won or lost, after its own yes. The website only adds them up; the hourly job publishes the totals of the last 5 weeks once a day, signed, as `live/site/buys.json` |
+| What is shared? | Cards, turns and place, won or lost. On by default: the app says so in its window first, and nothing is sent before that. One click turns it off. The website only adds them up; the hourly job publishes the totals of the last 5 weeks once a day, signed, as `live/site/buys.json` |
 
 ## The hourly clock
 GitHub's timer (`schedule`) can be hours late on a new repository, or stay silent. So every Patch watcher run leaves one job waiting in the `hourly` environment, and that job starts the next run. This needs one setting, once: Settings, Environments, hourly, Wait timer 60, Save. Without it only GitHub's timer runs. If both stop, ogdashboard.com notices from outside and mails the owner.
 
 ## Game log
-Every match, won or lost, goes in `games.json` on the player's PC: place, hero, final board, fights won, lost and tied. Games less than three hours apart are one session. Matches still in Hearthstone's own logs are added too. The log itself is never sent anywhere.
+Every match, won or lost, goes in `games.json` on the player's PC: place, hero, final board, fights won, lost and tied, and every opponent's hero and board from the last time you fought them (no names). During a match its window shows those boards live. Games less than three hours apart are one session. Matches still in Hearthstone's own logs are added too. The log itself is never sent anywhere.
 
 ## Trust
 An effect counts as confirmed only after it matched at least 3 moments in recorded real fights, with no contradiction. Until then the fight says "Estimate" and names the card. More recorded games (`replays/`) mean fewer estimates.
 
 ## Releasing the app
-Actions tab, App release, Run workflow. It proves the app on Windows first and starts at 5% of players. If the version on the download button has a fault, run Patch watcher with its box ticked: new downloads then get the newest version right away, and people who have the app still get it in steps.
+Actions tab, App release, Run workflow. It proves the app on Windows first, then sends it to the owner's PC and nobody else. Nothing moves on by itself.
+
+Tried it and happy? Actions tab, Send to everyone, Run workflow. Every player gets it at their app's next check (when it starts and every 3 hours, never during a match), and so do new downloads. If it crashes for people, the hourly job pulls it back.
+
+The owner's PC is listed in `ops.json` under `first`, as a fingerprint of the `install` value in `%APPDATA%\OG Battlegrounds\prefs.json`: `node -e "import('./src/update/release.js').then(r=>console.log(r.mark('<install>')))"`. Add a line for each PC that should go first. An app older than 1.0.7 can't be told apart, so the owner installs 1.0.7 by hand once.
 
 `npm test` runs the tests. `npm run drills -- <old CardDefs> <new CardDefs> <Power.log>` runs the failure drills.

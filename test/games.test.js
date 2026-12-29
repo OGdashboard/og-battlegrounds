@@ -19,3 +19,20 @@ test("game log: sessions split after three quiet hours, and their totals add up"
 });
 test("game log: a broken file is a fresh start, not a crash", () => { const d = tmp(); fs.writeFileSync(path.join(d, "games.json"), '{"games":[null,{"id":1}]}'); assert.deepEqual(new Games(d).list, []); });
 test("old logs: past midnight is the next day", () => { const t = clock("/x/Hearthstone_2026_12_24_23_15_19/Power.log"); assert.equal(t("D 23:40:00.1 x"), +new Date(2026, 11, 24, 23, 40)); assert.equal(t("D 00:05:00.1 x"), +new Date(2026, 11, 25, 0, 5)); });
+
+// ---- opponents' boards
+const foe = (who, t, atk, x = {}) => ({ turn: t, seed: 7, type: "GT_BATTLEGROUNDS", sides: [{ hero: "H", tier: 1, life: 30, minions: [] }, { who, hero: "BG20_100", tier: 3, minions: [{ card: "BG20_100", atk, hp: 2, PREMIUM: 1 }], ...x }] });
+const seen = (...l) => { const r = new Recorder(); for (const f of l) r.fight(f); return r; };
+test("game log: each opponent's board is the one from the last time you fought them, ghosts left out", () => {
+  const l = new Games(tmp()); l.add(seen(foe(4, 1, 10), foe(5, 2, 20), foe(4, 3, 30), foe(5, 4, 99, { ghost: true })).game(end(2)), 1);
+  const [g] = sessions(l.list, pack, 2)[0].games; assert.deepEqual(g.foes.map((f) => [f.turn, f.tier, f.board[0].atk, f.board[0].gold]), [[3, 3, 30, true], [2, 3, 20, true]]); assert.equal(g.foes[0].hero, pack.cards.BG20_100.name);
+});
+test("game log: opponents from before and after a restart of Hearthstone are both kept", () => {
+  const l = new Games(tmp()), a = seen(foe(4, 1, 1), foe(5, 2, 2)).game(), b = seen(foe(4, 3, 3), foe(6, 4, 4)).game(end(1)); l.add(a, 1); l.add(b, 2);
+  assert.deepEqual(l.list[0].foes.map((f) => [f.who, f.t]).sort(), [[4, 3], [5, 2], [6, 4]]); assert.equal(l.add(a, 3), false); assert.equal(l.add(b, 3), false); assert.equal(l.list.length, 1);
+});
+test("game log: a match kept before opponents were gets them when its log is read again, and nothing else changes", () => {
+  const l = new Games(tmp()), g = seen(foe(4, 1, 1), foe(5, 2, 2)).game(end(3)), { foes, ...old } = g; l.list = [{ ...old, at: 5 }]; assert.equal(sessions(l.list, pack, 6)[0].games[0].foes.length, 0);
+  assert.ok(l.add(g, 9)); assert.deepEqual(l.list, [{ ...old, foes, at: 5 }]); assert.equal(l.add(g, 9), false);
+});
+test("game log: opponents' boards are never part of what is shared", () => assert.equal(JSON.stringify(rec(1, 9).done(end(1))).includes("foes"), false));

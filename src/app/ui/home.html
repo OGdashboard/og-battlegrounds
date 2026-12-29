@@ -17,10 +17,13 @@ button{padding:11px 20px;font:700 16px "Segoe UI",system-ui,sans-serif;color:#1a
 .link{padding:0;color:#f6c470;background:none;text-decoration:underline;font-weight:600}
 :focus-visible{outline:3px solid #fff7e6;outline-offset:2px}footer{margin-top:auto;display:flex;justify-content:space-between;align-items:center;font-size:14px;color:#d9c3a0}
 [hidden]{display:none!important}
+#news{margin:0 0 18px;padding:14px 18px;border:2px solid #f6c470;border-radius:12px;display:flex;align-items:center;gap:14px}#news p{margin:0;flex:1}#news button{white-space:nowrap}#news[hidden]{display:none}
+#ok{padding:9px 18px;font-weight:700;color:#1a0f08;background:#ffce54;border:0;border-radius:8px;cursor:pointer}
 </style></head><body>
 <header><img src="icon.png" alt=""><div><h1>OG Battlegrounds</h1><p id="v"></p></div></header>
 <div id="s" role="status"><p id="t">Starting…</p><button id="pick" hidden>Choose folder</button></div>
 <p id="how">Your odds show at the top of the screen in every match. Move the mouse onto them to see every opponent's tavern tier. You can close this window. The app keeps running next to the clock.</p>
+<div id="news" hidden><p>Your buys now help rank cards for everyone: cards, turns and your place, recent games too. No name.</p><button id="ok">OK</button><button class="link" id="off">Turn off</button></div>
 <div class="go"><button id="buys">Best time to buy</button><button id="builds">Winning builds</button><button id="games">Game log</button></div>
 <div>
 <label><input type="checkbox" id="strip"><span>Show odds</span></label>

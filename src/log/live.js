@@ -6,6 +6,7 @@
  */
 import { LogParser } from "./parser.js";
 import { capOf, rival, rivals, snapshot, standing } from "./fights.js";
+import { slim } from "../builds/run.js";
 
 export class LiveWatcher {
   /** on.phase("tavern"|"fight"|"over"), on.start(f), on.live(f), on.tavern(f), on.play({ card, turn }), on.buy({ card, turn }), on.foes(list), on.over(end); f.from = the turn their board was last seen */
@@ -77,7 +78,7 @@ export class LiveWatcher {
   }
   /** Everyone still on the leaderboard, as the game itself shows them, with the last board you saw each one play. */
   foes(p) {
-    const l = rivals(p).map((r) => ({ ...r, seen: this.seen.has(r.id) ? { turn: this.seen.get(r.id).turn, cards: this.seen.get(r.id).side.minions.map((m) => m.card) } : null }));
+    const l = rivals(p).map((r) => ({ ...r, seen: this.seen.has(r.id) ? { turn: this.seen.get(r.id).turn, cards: this.seen.get(r.id).side.minions.map((m) => m.card), b: this.seen.get(r.id).side.minions.map(slim) } : null }));
     const key = JSON.stringify(l);
     if (key !== this.lastFoes) { this.lastFoes = key; this.on.foes?.(l); }
   }

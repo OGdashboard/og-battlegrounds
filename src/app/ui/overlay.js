@@ -5,10 +5,14 @@ const cell = (t, c) => { const d = document.createElement("td"); d.textContent =
 const list = () => {
   $("#f").hidden = !over || !foes.length;
   if ($("#f").hidden) return;
-  $("#f table").replaceChildren(...foes.map((r) => {
+  $("#f table").replaceChildren(...foes.flatMap((r) => {
     const tr = document.createElement("tr"); tr.className = r.out ? "out" : r.next ? "next" : "";
     tr.append(cell(r.name + (r.next && !r.out ? " (next)" : "")), cell(r.out ? "Out" : `Tavern ${r.tier}`), cell(r.out ? "" : `${r.life} health`, "n"), cell(r.seen ? `${r.seen.tribe ? r.seen.tribe + ", " : ""}seen turn ${r.seen.turn}` : "Not fought yet", "x"));
-    return tr;
+    if (!r.seen?.board.length) return [tr];
+    const b = document.createElement("tr"), d = cell("", ""); b.className = "b"; d.colSpan = 4;
+    r.seen.board.forEach((m, i) => { const e = document.createElement(m.gold ? "i" : "span"); e.textContent = `${m.name} ${m.atk}/${m.hp}`; d.append(i ? " · " : "", e); });
+    b.append(d);
+    return [tr, b];
   }));
 };
 og.onMouse((p) => { const b = $("#b").getBoundingClientRect(), on = !!p && !$("#b").hidden && p.x >= b.left && p.x <= b.right && p.y <= b.bottom; if (on !== over) { over = on; list(); } });

@@ -17,11 +17,11 @@ export class Library {
     Object.assign(this, { base, keys, fetch: f, file: path.join(dir, "wins.json"), cache: path.join(dir, "builds.json"), buysCache: path.join(dir, "buys.json") });
     const own = readJson(this.file); this.mine = (own.runs ?? []).map((r) => cleanRun(r)).filter(Boolean); this.sent = own.sent ?? [];
     // Logs read before purchases were kept are read once more.
-    this.read = own.v === 3 ? own.read ?? {} : {}; this.games = new Games(dir);
+    this.read = own.v === 4 ? own.read ?? {} : {}; this.games = new Games(dir);
     const c = readJson(this.cache); this.seq = c.seq ?? 0; this.shared = (c.runs ?? seed).map((r) => cleanRun(r)).filter(Boolean);
     const t = readJson(this.buysCache); this.buysSeq = t.seq ?? 0; this.buysAll = cleanTable(t.table); this.buysSent = own.buysSent ?? [];
   }
-  save() { writeJson(this.file, { v: 3, runs: this.mine, sent: this.sent, buysSent: this.buysSent, read: this.read }); }
+  save() { writeJson(this.file, { v: 4, runs: this.mine, sent: this.sent, buysSent: this.buysSent, read: this.read }); }
   add(run) { if (!run || this.mine.some((r) => r.id === run.id)) return false; this.mine = [run, ...this.mine].slice(0, MAX); this.memo = null; this.save(); return true; }
   /** The builds, from everyone's wins or only your own. Your matches are never counted twice. */
   comps(pack, who = "all") {

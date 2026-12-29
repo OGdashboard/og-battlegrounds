@@ -9,7 +9,6 @@ let S = null;
 for (const k of ["all", "mine"]) $(k).onclick = () => og.do("buysWho", k);
 for (const k of ["place", "use"]) $(k).onclick = () => og.do("buysBy", k);
 for (const k of ["minion", "spell"]) $(k).onclick = () => og.do("buysType", k);
-$("yes").onclick = () => og.do("buysShare", true); $("no").onclick = () => og.do("buysShare", false);
 $("turns").append(...TURNS.map((t) => { const b = el("button", "", label(t)); b.onclick = () => og.do("buysTurn", t); return b; }));
 $("q").oninput = () => list();
 og.onState((s) => {
@@ -18,7 +17,6 @@ og.onState((s) => {
   for (const k of ["place", "use"]) $(k).setAttribute("aria-pressed", s.by === k);
   for (const k of ["minion", "spell"]) $(k).setAttribute("aria-pressed", s.type === k);
   [...$("turns").children].forEach((b, i) => b.setAttribute("aria-pressed", TURNS[i] === s.turn));
-  $("ask").hidden = s.share !== null;
   list();
 });
 

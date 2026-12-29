@@ -8,7 +8,8 @@ section{margin-top:26px}.sum{display:flex;flex-wrap:wrap;gap:4px 26px;margin:4px
 .now{padding:18px 20px 10px;border:2px solid #f6c470;border-radius:12px;background:#2b190c}.now .sum{font-size:19px}
 details{border-top:1px solid #f6c47033}summary{display:grid;grid-template-columns:104px 1.3fr 1fr 88px 150px 84px;gap:14px;align-items:center;padding:11px 6px;cursor:pointer;list-style:none}summary:hover{background:#f6c47014}
 summary::-webkit-details-marker{display:none}.pl{font-weight:700;font-size:18px}.pl.top{color:#8fe08a}.pl.low{color:#ff9d8a}.h{font-weight:600}.q{color:#d9c3a0;font-size:15px}.q.r{text-align:right}
-.board{display:flex;flex-wrap:wrap;gap:8px;padding:4px 6px 16px}.m{width:122px;padding:9px 10px;border:1px solid #f6c47055;border-radius:8px;background:#1a0f08;font-size:14px;line-height:1.25;display:flex;flex-direction:column;justify-content:space-between;min-height:74px}.m.g{border-color:#ffce54;background:#4a3310}
-.m span{font-weight:700;font-variant-numeric:tabular-nums;margin-top:6px}.none{color:#d9c3a0;margin:14px 0 0}
+.board{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;padding:4px 6px 16px}.m{min-width:0;overflow-wrap:break-word;padding:9px 10px;border:1px solid #f6c47055;border-radius:8px;background:#1a0f08;font-size:14px;line-height:1.25;display:flex;flex-direction:column;justify-content:space-between;min-height:74px}.m.g{border-color:#ffce54;background:#4a3310}
+.m span{font-weight:700;font-variant-numeric:tabular-nums;margin-top:6px}.f{display:grid;grid-template-columns:150px 1fr;gap:14px;align-items:start;padding:10px 6px;border-top:1px solid #f6c47026}.f b{display:block}.f small{display:block;font-size:14px;color:#d9c3a0}.f .board{padding:0}.f .m{min-height:58px;padding:6px 8px;font-size:13px}
+h3{margin:2px 6px 8px;font-size:16px;color:#f6c470}.board .q{grid-column:1/-1}.none{color:#d9c3a0;margin:14px 0 0}
 :focus-visible{outline:3px solid #fff7e6;outline-offset:-3px}
-</style></head><body><h1>Game log</h1><div id="l"></div><script src="games.js"></script></body></html>
+</style></head><body><h1>Game log</h1><div id="m"></div><div id="l"></div><script src="games.js"></script></body></html>

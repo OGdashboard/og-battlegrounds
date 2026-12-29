@@ -31,14 +31,15 @@ test("buys: tables from outside are checked", () => {
 });
 test("buys: an older match gets its purchases added, and nothing else changes", () => {
   const l = new Games(tmp()), old = g(3, 9, undefined); delete old.buys; l.add(old, 5); assert.ok(l.add({ ...old, record: [9, 9, 9], buys: [[1, A]] }, 9));
-  assert.deepEqual(l.list[0], { ...old, at: 5, buys: [[1, A]] }); assert.equal(l.add({ ...old, buys: [[1, A]] }), false);
+  assert.deepEqual(l.list[0], { ...old, at: 5, foes: [], buys: [[1, A]] }); assert.equal(l.add({ ...old, buys: [[1, A]] }), false);
 });
 test("buys: the recorder keeps them for losses too", () => { const r = new Recorder(); r.buy(A, 1); for (let t = 1; t <= 6; t++) r.fight({ turn: t, seed: 3, sides: [{ hero: "H", tier: 1, life: 9, minions: [] }] }); assert.deepEqual(r.game({ place: 8, hero: "H" }).buys, [[1, A]]); r.reset(); assert.deepEqual(r.buys, []); });
-test("buys: sharing needs its own yes, sends each match once, and only cards, turns and place", async () => {
+test("buys: sharing waits until the player was told, stops on a no, sends each match once, and only cards, turns and place", async () => {
   const lib = new Library({ dir: tmp(), base: "https://x/", keys: [] }), sent = [], a = { lib, url: "https://x/", fetch: async (_, o) => { sent.push(JSON.parse(o.body)); return { ok: true }; } };
   lib.games.add(g(7, 8, [[1, A]])); lib.games.add(g(7, 8, [[1, A]], { id: "b".repeat(16) }), Date.now() - 60 * 864e5);
-  for (const pref of [{ buys: null, share: true }, { buys: false }, {}]) await shareBuys({ ...a, pref }); assert.equal(sent.length, 0);
+  for (const pref of [{ buys: null, share: true }, { buys: false }, { buys: false, told: 1 }, {}, { buys: null, told: Date.now() + 9e5 }]) await shareBuys({ ...a, pref }); assert.equal(sent.length, 0);
   await shareBuys({ ...a, pref: { buys: true } }); await shareBuys({ ...a, pref: { buys: true } });
+  lib.buysSent = []; await shareBuys({ ...a, pref: { buys: null, told: 1 } }); assert.equal(sent.length, 2); sent.pop();
   assert.equal(sent.length, 1); assert.deepEqual(Object.keys(sent[0]), ["v", "id", "place", "turn", "buys"]); assert.notEqual(sent[0].id, "a".repeat(16));
 });
 test("buys: totals go out signed and come back in; a forged list does not", async () => {

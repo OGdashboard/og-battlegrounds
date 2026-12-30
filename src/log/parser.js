@@ -30,7 +30,7 @@ export class LogParser {
     if (m && s[0] === "[") return +m[1];
     if (s === "GameEntity") return this.gameId;
     if (this.names.has(s)) return this.names.get(s);
-    return -1;
+    return this.alias?.(s) ?? -1;
   }
   ent(id) {
     let e = this.ents.get(id);

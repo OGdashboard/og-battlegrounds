@@ -28,8 +28,11 @@ export class LogGuard {
     this.shownRe = new RegExp(spec.shown);
     // A new match while the last one never ended: Hearthstone was closed or lost its connection.
     const rec = (this.rec = new Recorder());
-    return new LiveWatcher(spec, { phase: pass("phase"), game: () => { this.cutOff(); rec.reset(); }, play: (x) => rec.play(x.card, x.turn), buy: (x) => rec.buy(x.card, x.turn), foes: pass("foes"), shop: pass("shop"), over: (end) => { const r = rec.done(about(end)); if (this.features.live) { on.game?.(rec.game(about(end))); on.run?.(r); } rec.reset(); },
-      start: (f) => { rec.fight(about(f)); this.liveStarts = (this.liveStarts ?? 0) + 1; pass("start")(f); }, live: pass("live"), tavern: pass("tavern") });
+    const v = new LiveWatcher(spec, { phase: pass("phase"), game: () => { this.cutOff(); rec.reset(); }, play: (x) => rec.play(x.card, x.turn), buy: (x) => rec.buy(x.card, x.turn), foes: pass("foes"), shop: pass("shop"), over: (end) => { const r = rec.done(about(end)); if (this.features.live) { on.game?.(rec.game(about(end))); on.run?.(r); } rec.reset(); },
+      start: (f) => { rec.fight(about(f)); this.liveStarts = (this.liveStarts ?? 0) + 1; pass("start")(f); }, live: pass("live"), tavern: pass("tavern"), stats: pass("stats") });
+    // Players are only introduced by name in the other stream. Without this, nothing written about the player (Gold, spells, Blood Gems) could be read.
+    v.parser.alias = (name) => this.w.parser.names.get(name);
+    return v;
   }
   /** The match stops here without an ending. What was seen of it still goes in the game log. */
   cutOff() { const g = this.rec?.game(); if (g && this.features.live) this.on.game?.(g); }

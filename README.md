@@ -19,6 +19,10 @@ A free, self-updating Hearthstone Battlegrounds helper by Original Gamers LLC. I
 | A few seconds before the first swing | "This fight" odds | Both real boards |
 | After every swing | "Live" odds | What is on screen. The log already holds the result by then; the app never reads it early, and a test proves it |
 
+In the tavern the strip also shows the board your next opponent had the last time you fought, with card pictures from `art.hearthstonejson.com`.
+
+The side panel (`src/log/counters.js`, `src/app/side.js`) shows the turn, your hero with your own average and a button to its tips on the website, your totals (Blood Gems, tavern spells, spells cast, Gold next turn and lasting bonuses), the five tribes, and this session. The totals are the game's own, read off your player, and only in the tavern. Clicks go through to the game, except on the button.
+
 Point at the strip for every opponent's tavern tier, health and the board they had the last time you fought them.
 
 Each shows win, tie and lose, plus the chance you kill them and the chance you die (tavern tier + tiers left standing, against health + armor, with the early-game damage limit).

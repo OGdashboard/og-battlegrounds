@@ -21,7 +21,7 @@ const seed = () => { try { return JSON.parse(fs.readFileSync(path.join(root, "bu
 const locked = { contextIsolation: true, sandbox: true, nodeIntegration: false };
 
 export async function open({ cfg, dir, files, version, boot, keep, end }) {
-  const pref = { install: randomUUID(), reports: false, share: null, buys: null, follow: null, strip: true, ...readJson(files.pref) }, save = () => writeJson(files.pref, pref);
+  const pref = { install: randomUUID(), reports: false, share: null, buys: null, follow: null, strip: true, side: true, peek: true, ...readJson(files.pref) }, save = () => writeJson(files.pref, pref);
   if (pref.tries?.to === version) delete pref.tries; // the update worked
   save();
   // Old installers. The one that just started us may still be closing, and Windows then won't let go of it: the next start gets it.
@@ -34,11 +34,11 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   strip.setAlwaysOnTop(true, "screen-saver"); strip.setIgnoreMouseEvents(true);
   const place = () => { const d = screen.getAllDisplays().find((x) => x.id === pref.screen) ?? screen.getPrimaryDisplay(), { x, y, width, height } = d.bounds; strip.setBounds({ x: Math.round(x + width / 2 - 320), y, width: 640, height: Math.min(TALL, height) }); };
   place();
-  for (const e of ["display-added", "display-removed", "display-metrics-changed"]) screen.on(e, () => { place(); tell(); });
+  for (const e of ["display-added", "display-removed", "display-metrics-changed"]) screen.on(e, () => { place(); placeSide(); tell(); });
   const show = (v) => {
     if (strip.isDestroyed()) return; // the app is closing
-    strip.webContents.send("view", v);
-    const on = pref.strip && !!(v.odds || v.notice || v.plan);
+    strip.webContents.send("view", { ...v, peek: pref.peek });
+    const on = pref.strip && !!(v.odds || v.notice || v.plan || (pref.peek && v.phase === "tavern" && v.foes.some((f) => f.next && !f.out && f.seen?.board.length)));
     if (on && !strip.isVisible()) { place(); strip.showInactive(); strip.moveTop(); } else if (!on && strip.isVisible()) strip.hide();
   };
   // The strip lets every click through to the game, so it can't feel the mouse itself. It is told where the mouse is.
@@ -55,6 +55,33 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   strip.on("session-end", end); // Windows is shutting down
   strip.webContents.on("did-finish-load", () => show(core.view));
   strip.loadFile(path.join(here, "ui/overlay.html"));
+
+  // ---- the side panel: turn, totals, hero and session, at the right edge. Clicks go through to the game, except on its one button
+  const side = new BrowserWindow({ width: 268, height: 620, frame: false, transparent: true, resizable: false, movable: false, focusable: false, skipTaskbar: true, show: false, title: "OG Battlegrounds stats", webPreferences: { ...locked, preload: path.join(here, "ui/side.cjs") } });
+  side.setAlwaysOnTop(true, "screen-saver"); side.setIgnoreMouseEvents(true);
+  const placeSide = () => { const { x, y, width, height } = (screen.getAllDisplays().find((d) => d.id === pref.screen) ?? screen.getPrimaryDisplay()).bounds; side.setBounds({ x: x + width - 268, y: y + Math.round(height * 0.05), width: 268, height: Math.min(620, Math.round(height * 0.9)) }); };
+  let ended = 0, hot = null, solid = false;
+  const showSide = (v) => {
+    if (side.isDestroyed()) return;
+    if (v.phase !== "over") ended = 0; else ended ||= Date.now();
+    side.webContents.send("side", v.side);
+    // After the match it stays a minute, so the result can be seen in the session.
+    const on = pref.side && !!v.side && (!ended || Date.now() - ended < MIN);
+    if (on && !side.isVisible()) { placeSide(); side.showInactive(); side.moveTop(); } else if (!on && side.isVisible()) side.hide();
+  };
+  setInterval(() => { if (ended) showSide(core.view); }, 5000);
+  ipcMain.on("hot", (e, r) => { if (!side.isDestroyed() && e.sender === side.webContents) hot = r && ["x", "y", "w", "h"].every((k) => Number.isFinite(r[k])) ? r : null; });
+  ipcMain.on("tips", (e) => { const u = core.view.side?.hero?.url; if (!side.isDestroyed() && e.sender === side.webContents && u) shell.openExternal(u); });
+  setInterval(() => {
+    if (side.isDestroyed()) return;
+    const c = screen.getCursorScreenPoint(), b = side.getBounds(), x = c.x - b.x, y = c.y - b.y, on = !!hot && side.isVisible() && x >= hot.x && y >= hot.y && x <= hot.x + hot.w && y <= hot.y + hot.h;
+    if (on !== solid) { solid = on; side.setIgnoreMouseEvents(!on); }
+  }, 80);
+  revive(side);
+  side.webContents.on("will-navigate", (e) => e.preventDefault());
+  side.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  side.webContents.on("did-finish-load", () => showSide(core.view));
+  side.loadFile(path.join(here, "ui/side.html"));
 
   // ---- getting Hearthstone to write its log
   let need = null, session; // need: what stands between the player and their odds
@@ -152,10 +179,12 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   const tell = () => {
     const [tone, text, action] = say(), all = screen.getAllDisplays();
     tray?.setToolTip(`OG Battlegrounds: ${text}`.slice(0, 120));
-    if (home) home.webContents.send("state", { version, build: core.store.pack.build, tone, text, action, strip: pref.strip, reports: pref.reports, share: pref.share === true, buysShare: pref.buys !== false, news: pref.buys === null, start: autostart(), screens: all.length > 1 ? all.map((d, i) => ({ id: d.id, name: `Screen ${i + 1}${d.id === screen.getPrimaryDisplay().id ? " (main)" : ""}` })) : [], screen: all.some((d) => d.id === pref.screen) ? pref.screen : screen.getPrimaryDisplay().id });
+    if (home) home.webContents.send("state", { version, build: core.store.pack.build, tone, text, action, strip: pref.strip, side: pref.side, peek: pref.peek, reports: pref.reports, share: pref.share === true, buysShare: pref.buys !== false, news: pref.buys === null, start: autostart(), screens: all.length > 1 ? all.map((d, i) => ({ id: d.id, name: `Screen ${i + 1}${d.id === screen.getPrimaryDisplay().id ? " (main)" : ""}` })) : [], screen: all.some((d) => d.id === pref.screen) ? pref.screen : screen.getPrimaryDisplay().id });
   };
   const DO = {
     strip: (v) => { pref.strip = v === true; save(); show(core.view); menu(); },
+    side: (v) => { pref.side = v === true; save(); showSide(core.view); },
+    peek: (v) => { pref.peek = v === true; save(); show(core.view); },
     reports: (v) => { pref.reports = v === true; save(); if (pref.reports) count(); },
     share: (v) => { pref.share = v === true; save(); builds(); if (pref.share) give(); },
     buysShare: (v) => { pref.buys = v === true; save(); if (pref.buys) give(); },
@@ -169,7 +198,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
     who: (v) => { who = v === "mine" ? "mine" : "all"; builds(); },
     follow: (v) => { pref.follow = core.follow = typeof v === "string" ? v.slice(0, 40) : null; save(); core.advise(); builds(); },
     start: (v) => app.setLoginItemSettings({ openAtLogin: v === true, args: ["--hidden"] }),
-    screen: (v) => { pref.screen = Number(v); save(); place(); core.set({ notice: "Your odds show here" }); },
+    screen: (v) => { pref.screen = Number(v); save(); place(); placeSide(); core.set({ notice: "Your odds show here" }); },
     pick: async () => {
       const r = await dialog.showOpenDialog(home, { title: "Choose your Hearthstone folder", properties: ["openDirectory"] }), d = r.filePaths[0] && nearGame(r.filePaths[0]);
       if (r.canceled) return;
@@ -223,7 +252,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   core.on("win", () => { builds(); give(); });
 
   let phase, plan, foes;
-  core.on("view", (v) => { show(v); if (v.foes !== foes) { foes = v.foes; match(); } if (v.phase !== phase || v.plan !== plan) { plan = v.plan; builds(); } if (v.phase !== phase) { phase = v.phase; tell(); if (ready && !core.inMatch) change(); } });
+  core.on("view", (v) => { show(v); showSide(v); if (v.foes !== foes) { foes = v.foes; match(); } if (v.phase !== phase || v.plan !== plan) { plan = v.plan; builds(); } if (v.phase !== phase) { phase = v.phase; tell(); if (ready && !core.inMatch) change(); } });
   for (const e of ["pack", "broken"]) core.on(e, () => { tell(); builds(); games(); buys(); });
   core.start(cfg.seconds.again * 1000);
   await setup();

@@ -7,14 +7,15 @@
 import { LogParser } from "./parser.js";
 import { capOf, rival, rivals, snapshot, standing } from "./fights.js";
 import { slim } from "../builds/run.js";
+import { counters } from "./counters.js";
 
 export class LiveWatcher {
-  /** on.phase("tavern"|"fight"|"over"), on.start(f), on.live(f), on.tavern(f), on.play({ card, turn }), on.buy({ card, turn }), on.foes(list), on.over(end); f.from = the turn their board was last seen */
+  /** on.phase("tavern"|"fight"|"over"), on.start(f), on.live(f), on.tavern(f), on.play({ card, turn }), on.buy({ card, turn }), on.foes(list), on.stats(s), on.over(end); f.from = the turn their board was last seen */
   constructor(spec, on = {}) {
     this.on = on;
     this.seen = new Map();
     this.parser = new LogParser({ ...spec, line: spec.shown }, {
-      game: () => { this.seen.clear(); this.armed = false; this.f = null; this.phase = null; this.lastTavern = ""; this.lastFoes = ""; this.on.game?.(); this.set("tavern"); },
+      game: () => { this.seen.clear(); this.armed = false; this.f = null; this.phase = null; this.lastTavern = ""; this.lastFoes = ""; this.lastStats = ""; this.spells = null; this.on.game?.(); this.set("tavern"); },
       fightArm: () => { if (!this.f) this.armed = true; },
       step: (v, p) => {
         if (v === "MAIN_START" && this.armed) this.begin(p);
@@ -82,11 +83,19 @@ export class LiveWatcher {
     const key = JSON.stringify(l);
     if (key !== this.lastFoes) { this.lastFoes = key; this.on.foes?.(l); }
   }
+  /** Your running totals. Only read in the tavern: during a fight the game switches some of them off for a moment. */
+  count(p) {
+    const s = counters(p); if (!s) return;
+    if (this.spells?.turn !== s.turn) this.spells = { turn: s.turn, from: this.spells ? this.spells.now : s.cast };
+    this.spells.now = s.cast; s.castNow = s.cast - this.spells.from;
+    const key = JSON.stringify(s);
+    if (key !== this.lastStats) { this.lastStats = key; this.on.stats?.(s); }
+  }
   end() { this.armed = false; this.f = null; this.cur = null; this.set("tavern"); }
   /** Your board now, their board then. Only sent on when something that matters has changed. */
   tavern(p) {
     if (this.f || this.armed || this.phase !== "tavern" || !p.players.length || p.turn < 1 || p.turn % 2 === 0) return;
-    this.foes(p);
+    this.foes(p); this.count(p);
     const [me] = snapshot(p), heroE = [...p.ents.values()].find((e) => e.tags.CARDTYPE === "HERO" && e.tags.ZONE === "PLAY" && e.tags.CONTROLLER === p.players[0].pid);
     const next = heroE?.tags.NEXT_OPPONENT_PLAYER_ID;
     if (!next) return;

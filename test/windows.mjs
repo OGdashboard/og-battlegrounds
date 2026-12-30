@@ -66,6 +66,11 @@ await until("once the fight is on screen, the list shows the opponent's board", 
 fs.appendFileSync(file, line("PowerTaskList", ["TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END", "TAG_CHANGE Entity=GameEntity tag=STEP value=FINAL_GAMEOVER"]).join("\r\n") + "\r\n");
 await until("and it is gone after the match", async () => (await strip.js("document.visibilityState")) === "hidden", 15);
 
+say("Side panel");
+const beside = await cdp("side.html"); await until("it shows the turn, the hero's tavern and this session", async () => /Turn 1[\s\S]*Tavern 2[\s\S]*Session: 1 game/.test(await beside.js("document.body.innerText")), 15);
+assert.equal(await beside.js("document.visibilityState"), "visible"); picture("side", await beside.shot());
+await home.js("document.getElementById('side').click()"); await until("and can be switched off", async () => json("prefs.json").side === false && (await beside.js("document.visibilityState")) === "hidden", 10); await home.js("document.getElementById('side').click()");
+
 say("Game log");
 await until("the finished match is written down", () => json("data/games.json")?.games?.length === 1, 10);
 await home.js("document.getElementById('games').click()"); let logged; await until("its window opens", async () => (logged = await cdp("games.html")), 15);

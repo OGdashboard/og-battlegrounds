@@ -26,7 +26,7 @@ export function rival(p, pid) {
 export function rivals(p) {
   const me = p.players[0]?.pid, out = new Map(), own = [...p.ents.values()].find((e) => e.tags.CARDTYPE === "HERO" && e.tags.ZONE === "PLAY" && e.tags.CONTROLLER === me);
   for (const e of p.ents.values()) if (e.tags.CARDTYPE === "HERO" && e.tags.PLAYER_LEADERBOARD_PLACE && e.tags.PLAYER_ID !== me && !out.has(e.tags.PLAYER_ID))
-    out.set(e.tags.PLAYER_ID, { id: e.tags.PLAYER_ID, hero: e.cardId, life: life(e), tier: e.tags.PLAYER_TECH_LEVEL ?? 1, place: e.tags.PLAYER_LEADERBOARD_PLACE, next: own?.tags.NEXT_OPPONENT_PLAYER_ID === e.tags.PLAYER_ID });
+    out.set(e.tags.PLAYER_ID, { id: e.tags.PLAYER_ID, hero: e.cardId, life: life(e), tier: e.tags.PLAYER_TECH_LEVEL ?? 1, place: e.tags.PLAYER_LEADERBOARD_PLACE, triples: e.tags.PLAYER_TRIPLES ?? 0, next: own?.tags.NEXT_OPPONENT_PLAYER_ID === e.tags.PLAYER_ID });
   return [...out.values()].sort((a, b) => a.place - b.place);
 }
 /**

@@ -1,4 +1,4 @@
-/** Command line for the workflows: node src/ops/run.js <watch|shepherd|launch|everyone|builds|heartbeat|behind|check-live|budget|gate|check-patch|brief> */
+/** Command line for the workflows: node src/ops/run.js <watch|shepherd|launch|everyone|download|builds|heartbeat|behind|check-live|budget|gate|check-patch|brief> */
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { at, fights, json, livePack, put } from "./files.js";
@@ -8,7 +8,7 @@ import { notifier } from "./notify.js";
 import { allowance, allowed, brief, charge } from "./budget.js";
 import { gates } from "../pack/build.js";
 import { verify } from "../sim/verify.js";
-import { everyone, launch, shepherd } from "../update/release.js";
+import { download, everyone, launch, shepherd } from "../update/release.js";
 import { open, seal, sha, unpack } from "../pack/format.js";
 import { selfTest } from "../update/packs.js";
 
@@ -44,6 +44,10 @@ if (cmd === "watch") {
   const n = json("live/release.json", null), next = everyone(n);
   if (next !== n) setNote(next);
   out("did", next === n ? "nothing to do: everyone has it already, or it was pulled back" : `everyone gets ${next.version}`); out("published", next !== n);
+} else if (cmd === "download") {
+  const n = json("live/release.json", null), next = download(n);
+  if (next !== n) setNote(next);
+  out("did", next === n ? "nothing to do: the website has it already, or it was pulled back" : `the website hands out ${next.version}`); out("published", next !== n);
 } else if (cmd === "builds") {
   const r = await collect({ url: ops.winsUrl, seed: json("builds/seed.json", []), pack: livePack(), state: json("live/builds.json", {}), priv: need("SIGNING_KEY"), write: put, drop: (p) => fs.rmSync(at(p), { force: true }) });
   put("live/builds.json", r.state); out("did", r.did);
@@ -69,7 +73,7 @@ if (cmd === "watch") {
     selfTest(unpack(await get(p.file), p)); console.log(`card data: build ${p.build}, number ${p.seq}, good`);
     if (want) {
       const n = open("release", String(await get(`release.json?${Date.now()}`)), keys);
-      if (n.since !== want.since) throw new Error("the app release note is still the old one");
+      if (n.since !== want.since || n.door !== want.door) throw new Error("the app release note is still the old one");
       console.log(`app: stable ${n.stable}, newest ${n.version} for ${n.percent >= 100 ? "everyone" : "the owner only"}, new downloads get ${n.door ?? n.stable}`);
       if (arg[0] === "installer") { const f = n.files[n.version], b = await get(f.url); if (b.length !== f.size || sha(b) !== f.sha256) throw new Error("the installer does not match its note"); console.log(`installer ${n.version}: ${b.length} bytes, good`); }
     }

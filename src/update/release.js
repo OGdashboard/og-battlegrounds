@@ -59,3 +59,5 @@ export function launch(prev, version, file, { first = [], now = Date.now() } = {
 }
 /** The owner says yes: everyone who has the app gets the newest version, and so do new downloads. */
 export const everyone = (note, now = Date.now()) => (note.version === note.stable || note.percent >= 100 || note.pulled?.includes(note.version) ? note : { ...note, percent: 100, door: note.version, since: new Date(now).toISOString() });
+/** The owner wants the website to hand out the newest version already. Nobody who has the app is updated by this. */
+export const download = (note) => (note.pulled?.includes(note.version) || note.door === note.version ? note : { ...note, door: note.version });

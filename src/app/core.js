@@ -79,7 +79,8 @@ export class Core extends EventEmitter {
     if (!this.stats) return;
     try {
       const p = this.store.pack, l = this.lib.games.list, { turn, tier, hero } = this.stats;
-      this.set({ side: { turn, tier, rows: rows(this.stats), tribes: tribesOf(this.shown, p), hero: heroOf(hero, l, p), session: sessionOf(l, p) } });
+      const tribes = tribesOf(this.shown, p);
+      this.set({ side: { turn, tier, rows: rows(this.stats), tribes, hero: heroOf(hero, l, p, tribes), session: sessionOf(l, p) } });
     } catch (e) { this.emit("note", e.message); }
   }
   /** An opponent in words: only what the leaderboard and past fights already showed you. */

@@ -29,12 +29,12 @@ export function rows(s) {
   ].filter(([, v]) => v);
 }
 
-/** Your hero, how you did with it before, and the page with its tips. */
-export function heroOf(id, games, pack) {
+/** Your hero, how you did with it before, and the page with its tips. With the types of this match, that page shows only cards you can be offered. */
+export function heroOf(id, games, pack, types = null) {
   const hero = plainHero(id), c = pack.cards[hero];
   if (!c?.draft) return null; // still choosing
   const l = games.filter((g) => g.place && plainHero(g.hero) === hero);
-  return { id: hero, name: c.name, url: `${HEROES}?hero=${encodeURIComponent(hero)}`, games: l.length, avg: l.length ? l.reduce((n, g) => n + g.place, 0) / l.length : null };
+  return { id: hero, name: c.name, url: `${HEROES}?hero=${encodeURIComponent(hero)}${types ? `&types=${types.map(encodeURIComponent).join(",")}` : ""}`, games: l.length, avg: l.length ? l.reduce((n, g) => n + g.place, 0) / l.length : null };
 }
 
 /** This session in one glance: average place and the last places, newest first. Null before the first game. */

@@ -1,0 +1,30 @@
+name: Update website download
+# Only the download button on the website: it hands out the newest app version. Players who have the app keep theirs until "Send to everyone".
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  download:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # One at a time with the hourly watcher and new releases, so none publishes over another.
+    concurrency: { group: publish, cancel-in-progress: false }
+    environment: release
+    permissions: { contents: write, pages: write, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node src/ops/run.js download
+        env: { SIGNING_KEY: "${{ secrets.SIGNING_KEY }}" }
+      - run: |
+          git config user.name "og-battlegrounds"; git config user.email "actions@users.noreply.github.com"
+          git add live
+          git diff --cached --quiet || { git commit -m "Website hands out the newest version" && git pull --rebase && git push; }
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: live/site }
+      - uses: actions/deploy-pages@v4
+      - name: Fetch what players get and check it with the app's own keys
+        run: node src/ops/run.js check-live installer

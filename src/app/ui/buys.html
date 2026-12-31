@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>OG Battlegrounds best time to buy</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:22px 28px 40px;font:500 16px/1.4 "Segoe UI",system-ui,sans-serif;color:#fff7e6;background:#1a0f08;user-select:none}
+button,input{font:inherit;color:inherit}button{background:none;border:0;cursor:pointer}
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}h1{margin:0;font-size:28px;flex:1}
+.seg{display:flex;border:2px solid #f6c470;border-radius:8px;overflow:hidden}.seg button{padding:7px 14px;font-weight:600;font-size:15px}.seg [aria-pressed=true]{background:#f6c470;color:#1a0f08}
+#turns{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0 14px}#turns button{min-width:42px;padding:8px 10px;border:2px solid #f6c47066;border-radius:8px;font-weight:600}#turns [aria-pressed=true]{background:#ffce54;border-color:#ffce54;color:#1a0f08}#turns button:hover{border-color:#ffce54}
+#q{flex:1;min-width:180px;padding:8px 12px;background:#0006;border:2px solid #f6c47066;border-radius:8px}#q::placeholder{color:#d9c3a0}
+.sub{color:#d9c3a0;margin:12px 0 0}
+.row{display:grid;grid-template-columns:44px minmax(0,1fr) 110px 110px 90px 120px;gap:12px;align-items:center;width:100%;padding:9px 8px;text-align:left;border-top:1px solid #f6c47026;font-variant-numeric:tabular-nums}
+.row>:nth-child(n+3){text-align:right}button.row:hover{background:#f6c47014}.hd{color:#f6c470;font-size:14px;font-weight:600;border:0}
+.row b{display:block;font-size:17px}.row small{color:#d9c3a0;font-size:14px}.no{color:#d9c3a0}.pl{font-size:18px;font-weight:700}.pl small{display:block;font-weight:600}.row .good{color:#8fe08a}.row .low{color:#ff9d8a}.faint .pl{color:#d9c3a0}
+h2{margin:30px 0 4px;font-size:18px;color:#f6c470}
+.by{display:flex;gap:6px;align-items:flex-end;padding:8px 8px 18px 64px;overflow-x:auto}.by div{width:52px;text-align:center;font-size:13px;color:#d9c3a0;font-variant-numeric:tabular-nums}.by i{display:block;margin:3px auto;width:30px;border-radius:4px 4px 0 0;background:#f6c47066}.by .hit i{background:#8fe08a}.by .hit b{color:#8fe08a}.by b{color:#fff7e6;font-size:14px}
+:focus-visible{outline:3px solid #fff7e6;outline-offset:-3px}[hidden]{display:none!important}
+</style></head><body>
+<div class="top"><h1>Best time to buy</h1><div class="seg"><button id="all">All players</button><button id="mine">My games</button></div></div>
+<div id="turns" role="group" aria-label="Turn"></div>
+<div class="top"><input id="q" type="search" placeholder="Search cards" aria-label="Search cards"><div class="seg" role="group" aria-label="Cards"><button id="minion">Minions</button><button id="spell">Spells</button></div><div class="seg" role="group" aria-label="Sort"><button id="place">Average place</button><button id="use">Most bought</button></div></div>
+<p class="sub" id="note"></p><div id="l"></div>
+<script src="buys.js"></script></body></html>

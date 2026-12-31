@@ -1,7 +1,7 @@
 /** Watches a LogParser and hands back each fight: both boards at the start, and who won. No player names are kept. */
 import { LogParser } from "./parser.js";
 
-const KEYS = ["DIVINE_SHIELD", "TAUNT", "REBORN", "POISONOUS", "VENOMOUS", "WINDFURY", "MEGA_WINDFURY", "STEALTH", "PREMIUM", "KEYWORD_RESILIENT", "IMMUNE", "CANT_ATTACK", "TAG_SCRIPT_DATA_NUM_1", "TAG_SCRIPT_DATA_NUM_2", "TAG_SCRIPT_DATA_NUM_3", "TAG_SCRIPT_DATA_NUM_4", "CARDRACE", "TECH_LEVEL", "1068", "AVENGE"];
+const KEYS = ["DIVINE_SHIELD", "TAUNT", "REBORN", "POISONOUS", "VENOMOUS", "WINDFURY", "MEGA_WINDFURY", "STEALTH", "PREMIUM", "KEYWORD_RESILIENT", "IMMUNE", "CANT_ATTACK", "TAG_SCRIPT_DATA_NUM_1", "TAG_SCRIPT_DATA_NUM_2", "TAG_SCRIPT_DATA_NUM_3", "TAG_SCRIPT_DATA_NUM_4", "CARDRACE", "TECH_LEVEL", "1068", "AVENGE", "DEATHRATTLE", "BACON_RALLY", "TRIGGER_VISUAL"];
 
 const minion = (p, e, enchants) => {
   const m = { id: e.id, card: e.cardId, atk: e.tags.ATK ?? 0, hp: (e.tags.HEALTH ?? 0) - (e.tags.DAMAGE ?? 0) };
@@ -38,7 +38,7 @@ export function purse(p) {
 export function rivals(p) {
   const me = p.players[0]?.pid, out = new Map(), own = [...p.ents.values()].find((e) => e.tags.CARDTYPE === "HERO" && e.tags.ZONE === "PLAY" && e.tags.CONTROLLER === me);
   for (const e of p.ents.values()) if (e.tags.CARDTYPE === "HERO" && e.tags.PLAYER_LEADERBOARD_PLACE && e.tags.PLAYER_ID !== me && !out.has(e.tags.PLAYER_ID))
-    out.set(e.tags.PLAYER_ID, { id: e.tags.PLAYER_ID, hero: e.cardId, life: life(e), tier: e.tags.PLAYER_TECH_LEVEL ?? 1, place: e.tags.PLAYER_LEADERBOARD_PLACE, next: own?.tags.NEXT_OPPONENT_PLAYER_ID === e.tags.PLAYER_ID });
+    out.set(e.tags.PLAYER_ID, { id: e.tags.PLAYER_ID, hero: e.cardId, life: life(e), tier: e.tags.PLAYER_TECH_LEVEL ?? 1, place: e.tags.PLAYER_LEADERBOARD_PLACE, triples: e.tags.PLAYER_TRIPLES ?? 0, next: own?.tags.NEXT_OPPONENT_PLAYER_ID === e.tags.PLAYER_ID });
   return [...out.values()].sort((a, b) => a.place - b.place);
 }
 /**

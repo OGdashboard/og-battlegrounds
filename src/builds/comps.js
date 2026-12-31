@@ -9,6 +9,10 @@ export function lookup(pack) {
   const byDbf = new Map(Object.values(pack.cards).map((c) => [c.dbf, c.id]));
   return (id) => { const c = pack.cards[id]; return (c?.base && byDbf.get(c.base)) || id; };
 }
+/** The picture of a card. A golden copy has the picture of the card it is a copy of. */
+export const artOf = (id, pack) => `https://art.hearthstonejson.com/v1/256x/${lookupOnce(pack)(id)}.jpg`;
+let memo = null;
+const lookupOnce = (pack) => (memo?.pack === pack ? memo : (memo = { pack, f: lookup(pack) })).f;
 /** Minions you can go looking for; tokens made by other cards are not a goal. */
 const wanted = (c) => c?.type === "minion" && !!c.tier && !!c.name && (!!c.pool || /^BG34_Giant/.test(c.id));
 

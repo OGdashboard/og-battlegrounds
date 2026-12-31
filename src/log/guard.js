@@ -28,8 +28,11 @@ export class LogGuard {
     this.shownRe = new RegExp(spec.shown);
     // A new match while the last one never ended: Hearthstone was closed or lost its connection.
     const rec = (this.rec = new Recorder());
-    return new LiveWatcher(spec, { phase: pass("phase"), game: () => { this.cutOff(); rec.reset(); }, play: (x) => rec.play(x.card, x.turn), foes: pass("foes"), shop: pass("shop"), shopping: pass("shopping"), over: (end) => { const r = rec.done(about(end)); if (this.features.live) { on.game?.(rec.game(about(end))); on.run?.(r); } rec.reset(); },
-      start: (f) => { rec.fight(about(f)); this.liveStarts = (this.liveStarts ?? 0) + 1; pass("start")(f); }, live: pass("live"), tavern: pass("tavern") });
+    const v = new LiveWatcher(spec, { phase: pass("phase"), game: () => { this.cutOff(); rec.reset(); }, play: (x) => rec.play(x.card, x.turn), buy: (x) => rec.buy(x.card, x.turn), foes: pass("foes"), shop: pass("shop"), shopping: pass("shopping"), over: (end) => { const r = rec.done(about(end)); if (this.features.live) { on.game?.(rec.game(about(end))); on.run?.(r); } rec.reset(); },
+      start: (f) => { rec.fight(about(f)); this.liveStarts = (this.liveStarts ?? 0) + 1; pass("start")(f); }, live: pass("live"), tavern: pass("tavern"), stats: pass("stats") });
+    // Players are only introduced by name in the other stream. Without this, nothing written about the player (Gold, spells, Blood Gems) could be read.
+    v.parser.alias = (name) => this.w.parser.names.get(name);
+    return v;
   }
   /** The match stops here without an ending. What was seen of it still goes in the game log. */
   cutOff() { const g = this.rec?.game(); if (g && this.features.live) this.on.game?.(g); }
@@ -50,8 +53,6 @@ export class LogGuard {
     if (!this.tried && this.lines.length < KEEP) this.lines.push(line);
     this.w.feed(line);
     if (this.features.live && line.includes("PowerTaskList")) {
-      // Only the other stream says which name is which player. Without that, what happens to a player (their Gold) can't be placed.
-      this.v.parser.names = this.w.parser.names;
       this.v.feed(line);
       if (/PowerTaskList\W*\w*Power(?!List)\w*\W/.test(line) && !this.shownRe.test(line.trimEnd()) && ++this.unread === 200) { if (!this.tried) this.repair(); else this.off("live", "on-screen format changed"); return; }
     }
@@ -71,7 +72,7 @@ export class LogGuard {
       if (s.power >= 100 && s.known / s.power > 0.98 && s.foreign < 0.02 * s.power) {
         this.w = this.watcher(spec); this.v = this.screen(spec); this.unread = 0;
         const lines = this.lines; this.lines = [];
-        for (const l of lines) { this.w.feed(l); if (this.v) { this.v.parser.names = this.w.parser.names; this.v.feed(l); } }
+        for (const l of lines) { this.w.feed(l); this.v?.feed(l); }
         this.repaired = i + 1;
         this.on.repaired?.(this.repaired);
         return true;

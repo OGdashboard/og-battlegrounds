@@ -6,14 +6,16 @@
  */
 import { LogParser } from "./parser.js";
 import { capOf, purse, rival, rivals, snapshot, standing } from "./fights.js";
+import { slim } from "../builds/run.js";
+import { counters } from "./counters.js";
 
 export class LiveWatcher {
-  /** on.phase("tavern"|"fight"|"over"), on.start(f), on.live(f), on.tavern(f), on.play({ card, turn }), on.foes(list), on.shopping(x), on.over(end); f.from = the turn their board was last seen */
+  /** on.phase("tavern"|"fight"|"over"), on.start(f), on.live(f), on.tavern(f), on.play({ card, turn }), on.buy({ card, turn }), on.foes(list), on.stats(s), on.shopping(x), on.over(end); f.from = the turn their board was last seen */
   constructor(spec, on = {}) {
     this.on = on;
     this.seen = new Map();
     this.parser = new LogParser({ ...spec, line: spec.shown }, {
-      game: () => { this.seen.clear(); this.armed = false; this.f = null; this.phase = null; this.lastTavern = ""; this.lastFoes = ""; this.lastShop = ""; this.on.game?.(); this.set("tavern"); },
+      game: () => { this.seen.clear(); this.armed = false; this.f = null; this.phase = null; this.lastTavern = ""; this.lastFoes = ""; this.lastStats = ""; this.lastShop = ""; this.spells = null; this.on.game?.(); this.set("tavern"); },
       fightArm: () => { if (!this.f) this.armed = true; },
       step: (v, p) => {
         if (v === "MAIN_START" && this.armed) this.begin(p);
@@ -24,6 +26,8 @@ export class LiveWatcher {
       blockStart: (b, p) => {
         const e = p.ents.get(b.id);
         if (b.type === "PLAY" && !this.f && e?.cardId && e.tags.CONTROLLER === p.players[0]?.pid && (e.tags.CARDTYPE === "MINION" || e.tags.CARDTYPE === "BATTLEGROUND_SPELL")) this.on.play?.({ card: e.cardId, turn: (p.turn + 1) >> 1 });
+        // Buying is dragging a card onto your hero. The game writes that as playing a hidden "Drag To Buy" card at what you bought.
+        if (b.type === "PLAY" && !this.f && /^TB_BaconShop_DragBuy/.test(e?.cardId ?? "") && e.tags.CONTROLLER === p.players[0]?.pid) { const card = p.ents.get(b.target)?.cardId; if (card) this.on.buy?.({ card, turn: (p.turn + 1) >> 1 }); }
         if (this.armed && (b.type === "ATTACK" || b.key === "START_OF_COMBAT")) this.begin(p);
         if (!this.f || this.f.done) return;
         // A swing has landed. The fallen are still on the board, so the simulator plays out what their deaths cause.
@@ -75,9 +79,17 @@ export class LiveWatcher {
   }
   /** Everyone still on the leaderboard, as the game itself shows them, with the last board you saw each one play. */
   foes(p) {
-    const l = rivals(p).map((r) => ({ ...r, seen: this.seen.has(r.id) ? { turn: this.seen.get(r.id).turn, cards: this.seen.get(r.id).side.minions.map((m) => m.card) } : null }));
+    const l = rivals(p).map((r) => ({ ...r, seen: this.seen.has(r.id) ? { turn: this.seen.get(r.id).turn, cards: this.seen.get(r.id).side.minions.map((m) => m.card), b: this.seen.get(r.id).side.minions.map(slim) } : null }));
     const key = JSON.stringify(l);
     if (key !== this.lastFoes) { this.lastFoes = key; this.on.foes?.(l); }
+  }
+  /** Your running totals. Only read in the tavern: during a fight the game switches some of them off for a moment. */
+  count(p) {
+    const s = counters(p); if (!s) return;
+    if (this.spells?.turn !== s.turn) this.spells = { turn: s.turn, from: this.spells ? this.spells.now : s.cast };
+    this.spells.now = s.cast; s.castNow = s.cast - this.spells.from;
+    const key = JSON.stringify(s);
+    if (key !== this.lastStats) { this.lastStats = key; this.on.stats?.(s); }
   }
   end() { this.armed = false; this.f = null; this.cur = null; this.set("tavern"); }
   /** Everything a buying decision needs. Apart from the odds, so a refresh doesn't start those over. */
@@ -89,7 +101,7 @@ export class LiveWatcher {
   /** Your board now, their board then. Only sent on when something that matters has changed. */
   tavern(p) {
     if (this.f || this.armed || this.phase !== "tavern" || !p.players.length || p.turn < 1 || p.turn % 2 === 0) return;
-    this.foes(p);
+    this.foes(p); this.count(p);
     const [me] = snapshot(p), heroE = [...p.ents.values()].find((e) => e.tags.CARDTYPE === "HERO" && e.tags.ZONE === "PLAY" && e.tags.CONTROLLER === p.players[0].pid);
     this.shop(p, me);
     const next = heroE?.tags.NEXT_OPPONENT_PLAYER_ID;

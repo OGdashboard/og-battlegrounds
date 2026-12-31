@@ -7,7 +7,7 @@ import { blend, doubts, judge, words } from "../sim/judge.js";
 import { fit, nameOf, plan, tribeOf } from "../builds/comps.js";
 import { named } from "../builds/games.js";
 import { Library } from "../builds/library.js";
-import { artOf, heroOf, rows, sessionOf, tribesOf } from "./side.js";
+import { heroOf, rows, sessionOf, tribesOf } from "./side.js";
 import { forecast } from "../sim/forecast.js";
 import { HOURS, PackStore } from "../update/packs.js";
 
@@ -86,7 +86,7 @@ export class Core extends EventEmitter {
   /** An opponent in words: only what the leaderboard and past fights already showed you. */
   foe(r) {
     const c = this.store.pack.cards, tribe = r.seen?.cards.length ? nameOf(tribeOf(r.seen.cards, this.store.pack)) : null;
-    return { name: c[r.hero]?.name ?? "Unknown hero", tier: r.tier, life: Math.max(0, r.life), place: r.place, triples: r.triples ?? 0, next: r.next, out: r.life <= 0, seen: r.seen && { turn: r.seen.turn, tribe, board: named(r.seen.b, this.store.pack).map((m, i) => ({ ...m, art: artOf(r.seen.b[i][0], this.store.pack) })) } };
+    return { name: c[r.hero]?.name ?? "Unknown hero", tier: r.tier, life: Math.max(0, r.life), place: r.place, triples: r.triples ?? 0, next: r.next, out: r.life <= 0, seen: r.seen && { turn: r.seen.turn, tribe, board: named(r.seen.b, this.store.pack) } };
   }
   /** Tribes in this match, once the tavern has shown enough to tell. */
   tribes() { return (this.board?.turn ?? 0) >= 6 && this.lobby.size ? new Set(this.lobby.keys()) : null; }

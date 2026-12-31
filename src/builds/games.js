@@ -1,13 +1,15 @@
 /**
  * The game log: every Battlegrounds match on this PC, won or lost, grouped by the evening it was played in.
  * It stays on this PC. Only wins and purchases can be shared, by share.js.
- * { id, at, hero, place, duos, ended, from, turn, tier, record: [won, tied, lost], b: [[card, attack, health, golden]], foes: [{ who, hero, t, tier, b }], buys: [[turn, card]] }
+ * { id, at, hero, place, duos, ended, from, turn, tier, record: [won, tied, lost], b: [[card, attack, health, golden, keywords]], foes: [{ who, hero, t, tier, b }], buys: [[turn, card]] }
  * foes = every opponent you fought, with the board they had the last time. `who` is their seat in that match, never a name.
  */
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { readJson, writeJson } from "../app/disk.js";
-import { nameOf, tribeOf } from "./comps.js";
+import { artOf, nameOf, tribeOf } from "./comps.js";
+import { keywords } from "./look.js";
+import { bare } from "./run.js";
 
 const MAX = 1000, GAP = 3 * 3600e3; // this long without a game starts a new session
 
@@ -16,7 +18,7 @@ export function entry({ turns, results, seed, foes = [], buys }, { place = null,
   const last = turns.at(-1);
   if (!last || (type && !/BATTLEGROUNDS/.test(type))) return null;
   const n = (r) => results.filter((x) => x === r).length, duos = /DUO/.test(type ?? "");
-  const id = createHash("sha256").update(seed ? `game:${seed}` : JSON.stringify(turns.slice(0, 2))).digest("hex").slice(0, 16);
+  const id = createHash("sha256").update(seed ? `game:${seed}` : JSON.stringify(bare(turns.slice(0, 2)))).digest("hex").slice(0, 16);
   return { id, hero: hero || turns[0].hero, place: duos ? null : place, duos, ended, from: turns[0].t, turn: last.t, tier: last.tier, record: [n("win"), n("tie"), n("loss")], b: last.b, foes, ...(buys?.length && { buys }) };
 }
 /** Two views of the same match: for each opponent, the later fight counts. */
@@ -43,8 +45,11 @@ export class Games {
   }
 }
 
-/** A kept board with names instead of card ids. */
-export const named = (b, pack) => b.map(([c, atk, hp, gold]) => ({ name: pack.cards[c]?.name ?? "Unknown card", atk, hp: Math.max(0, hp), gold: !!gold }));
+/** A kept board, ready to draw: left to right as it stood, `up` = attack and health above what the card is printed with. */
+export const named = (b, pack) => b.map(([c, atk, hp, gold, look]) => {
+  const card = pack.cards[c];
+  return { name: card?.name ?? "Unknown card", atk, hp: Math.max(0, hp), gold: !!gold, kw: keywords(look, card), up: [atk > (card?.atk ?? atk), hp > (card?.hp ?? hp)], art: artOf(c, pack) };
+});
 
 /** Newest session first, each with its totals. Names instead of card ids, for the window. */
 export function sessions(list, pack, now = Date.now()) {

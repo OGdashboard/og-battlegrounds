@@ -62,7 +62,7 @@ assert.equal(await listed(), false); mouse(wide >> 1, 25);
 await until("the mouse on the strip opens the list of opponents", listed, 10); assert.match(await strip.js("document.getElementById('f').innerText"), /Tavern 1[\s\S]*Not fought yet/); ok("the log already holds the fight, but nothing is told before the screen shows it");
 mouse(5, 500); await until("and it closes again", async () => !(await listed()), 10);
 fs.appendFileSync(file, line("PowerTaskList", fight).join("\r\n") + "\r\n"); mouse(wide >> 1, 25);
-await until("once the fight is on screen, the list shows the opponent's board", async () => (await listed()) && / 3\/4/.test(await strip.js("document.getElementById('f').innerText")), 15); picture("foes", await strip.shot()); mouse(5, 500);
+await until("once the fight is on screen, the list shows the opponent's board", async () => (await listed()) && (await strip.js("!!document.querySelector('#f .mn[aria-label*=\" 3/4\"]')")), 15); picture("foes", await strip.shot()); mouse(5, 500);
 fs.appendFileSync(file, line("PowerTaskList", ["TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END", "TAG_CHANGE Entity=GameEntity tag=STEP value=FINAL_GAMEOVER"]).join("\r\n") + "\r\n");
 await until("and it is gone after the match", async () => (await strip.js("document.visibilityState")) === "hidden", 15);
 
@@ -74,7 +74,7 @@ await home.js("document.getElementById('side').click()"); await until("and can b
 say("Game log");
 await until("the finished match is written down", () => json("data/games.json")?.games?.length === 1, 10);
 await home.js("document.getElementById('games').click()"); let logged; await until("its window opens", async () => (logged = await cdp("games.html")), 15);
-await until("and shows this session", async () => /This session[\s\S]*1 game/.test(await logged.js("document.body.innerText")), 15); assert.match(await logged.js("document.body.innerText"), /Your final board[\s\S]*Opponents, last time you fought[\s\S]*Turn 1[\s\S]*3\/4/); ok("with your final board and the opponent's last one"); picture("games", await logged.shot());
+await until("and shows this session", async () => /This session[\s\S]*1 game/.test(await logged.js("document.body.innerText")), 15); assert.match(await logged.js("document.body.innerText"), /Your final board[\s\S]*Opponents, last time you fought[\s\S]*Turn 1/); assert.ok(await logged.js("!!document.querySelector('.f .mn[aria-label*=\" 3/4\"]')")); ok("with your final board and the opponent's last one"); picture("games", await logged.shot());
 
 say("Builds");
 await home.js("document.getElementById('builds').click()"); let shown; await until("the window opens", async () => (shown = await cdp("builds.html")), 15);

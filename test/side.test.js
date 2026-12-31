@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { LogGuard } from "../src/log/guard.js"; import { LOG } from "../src/log/patterns.js"; import { artOf, heroOf, rows, sessionOf, tribesOf } from "../src/app/side.js"; import { livePack } from "../src/ops/files.js";
+import { LogGuard } from "../src/log/guard.js"; import { LOG } from "../src/log/patterns.js"; import { artOf } from "../src/builds/comps.js"; import { heroOf, rows, sessionOf, tribesOf } from "../src/app/side.js"; import { livePack } from "../src/ops/files.js";
 const pack = livePack(), line = (who, l) => l.map((x) => `D 01:00:00.0000000 ${who}.DebugPrintPower() - ${x}`);
 const ent = (id, card, type, x = {}) => [`FULL_ENTITY - Updating [entityName=x id=${id} zone=PLAY] CardID=${card}`, ...Object.entries({ CARDTYPE: type, CONTROLLER: 1, ZONE: "PLAY", ...x }).map(([a, b]) => `    tag=${a} value=${b}`)];
 const head = ["CREATE_GAME", "    GameEntity EntityID=1", "    tag=CARDTYPE value=GAME", "    Player EntityID=2 PlayerID=1", "    tag=RESOURCES value=3", "    Player EntityID=3 PlayerID=9", ...ent(10, "BG20_HERO_100_SKIN_A4", "HERO", { HEALTH: 30, PLAYER_TECH_LEVEL: 2, PLAYER_ID: 1 })];

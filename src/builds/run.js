@@ -4,10 +4,13 @@
  */
 import { createHash } from "node:crypto";
 import { entry } from "./games.js";
+import { lookOf } from "./look.js";
 
 export const LIMIT = 4; // top 4 counts as a win in Battlegrounds
-/** A minion as it is kept: card, attack, health, golden. */
-export const slim = (m) => [m.card, m.atk, m.hp, m.PREMIUM ? 1 : 0];
+/** A minion as it is kept: card, attack, health, golden, and its keywords (look.js). */
+export const slim = (m) => [m.card, m.atk, m.hp, m.PREMIUM ? 1 : 0, lookOf(m)];
+/** Without the keywords, as boards were kept before. A match's id is made from this, so it stays the same match. */
+export const bare = (turns) => turns.map((q) => ({ ...q, b: q.b.map((m) => m.slice(0, 4)) }));
 const CARD = /^[A-Za-z0-9_]{1,48}$/, whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
 
 /** Collects a match from LiveWatcher's events. */
@@ -31,7 +34,7 @@ export class Recorder {
   done({ place, hero, seed, build, type }) {
     const { turns, x } = this;
     if (!place || place > LIMIT || /DUO/.test(type ?? "") || !(turns[0]?.t <= 2)) return null;
-    const id = createHash("sha256").update(`${seed ?? JSON.stringify(turns.map(({ hero: _, ...q }) => q))}:${hero}`).digest("hex").slice(0, 16);
+    const id = createHash("sha256").update(`${seed ?? JSON.stringify(bare(turns).map(({ hero: _, ...q }) => q))}:${hero}`).digest("hex").slice(0, 16);
     return cleanRun({ v: 1, id, build: String(build ?? ""), hero, place, turns, x: [...x] });
   }
 }

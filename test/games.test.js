@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
-import { Games, entry, sessions } from "../src/builds/games.js"; import { clock } from "../src/builds/library.js"; import { Recorder } from "../src/builds/run.js"; import { livePack } from "../src/ops/files.js";
+import { Games, entry, named, sessions } from "../src/builds/games.js"; import { clock } from "../src/builds/library.js"; import { Recorder } from "../src/builds/run.js"; import { livePack } from "../src/ops/files.js";
 const pack = livePack(), H = 3600e3, tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "gm-"));
 const rec = (a, b, seed = 7, type = "GT_BATTLEGROUNDS") => { const r = new Recorder(); for (let t = a; t <= b; t++) { r.fight({ turn: t, seed, type, sides: [{ hero: "H", tier: 1, life: 30, minions: [{ card: "BG20_100", atk: 1, hp: 1 }] }] }); r.results.push(t % 2 ? "win" : "loss"); } return r; };
 const end = (place, seed = 7) => ({ place, hero: "H", seed, type: "GT_BATTLEGROUNDS" });
@@ -36,3 +36,15 @@ test("game log: a match kept before opponents were gets them when its log is rea
   assert.ok(l.add(g, 9)); assert.deepEqual(l.list, [{ ...old, foes, at: 5 }]); assert.equal(l.add(g, 9), false);
 });
 test("game log: opponents' boards are never part of what is shared", () => assert.equal(JSON.stringify(rec(1, 9).done(end(1))).includes("foes"), false));
+
+// ---- how the minions looked
+test("game log: a board keeps its order, and the keywords each minion really had", () => {
+  const f = foe(4, 1, 9); f.sides[1].minions = [{ card: "BG_GVG_085", atk: 9, hp: 2, TAUNT: 1, VENOMOUS: 1 }, { card: "BGS_131", atk: 1, hp: 1, DIVINE_SHIELD: 1, REBORN: 1, MEGA_WINDFURY: 1, STEALTH: 0 }];
+  const l = new Games(tmp()); l.add(seen(f).game(end(2)), 1); const [b] = sessions(l.list, pack, 2)[0].games[0].foes.map((x) => x.board);
+  assert.deepEqual(b.map((m) => [m.name, m.kw, m.up]), [["Annoy-o-Tron", ["taunt", "venom"], [true, false]], ["Deadly Spore", ["ds", "reborn", "wf"], [false, false]]]);
+});
+test("game log: a board from before keywords were kept shows what is printed on the cards", () => assert.deepEqual(named([["BG_GVG_085", 1, 2, 0]], pack)[0].kw, ["taunt", "ds"]));
+test("keeping keywords changes no match's id and nothing that is shared", () => {
+  const run = (x) => { const r = new Recorder(); for (let t = 1; t <= 9; t++) r.fight({ turn: t, type: "GT_BATTLEGROUNDS", sides: [{ hero: "H", tier: 1, life: 30, minions: [{ card: "BG20_100", atk: 1, hp: 1, ...x }] }] }); return r; };
+  const a = run({}), b = run({ TAUNT: 1 }), e = end(1, undefined); assert.equal(a.game(e).id, b.game(e).id); assert.deepEqual(a.done(e), b.done(e)); assert.equal(b.done(e).turns[0].b[0].length, 4);
+});

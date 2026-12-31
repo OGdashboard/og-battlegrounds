@@ -1,7 +1,7 @@
 /** Watches a LogParser and hands back each fight: both boards at the start, and who won. No player names are kept. */
 import { LogParser } from "./parser.js";
 
-const KEYS = ["DIVINE_SHIELD", "TAUNT", "REBORN", "POISONOUS", "VENOMOUS", "WINDFURY", "MEGA_WINDFURY", "STEALTH", "PREMIUM", "KEYWORD_RESILIENT", "IMMUNE", "CANT_ATTACK", "TAG_SCRIPT_DATA_NUM_1", "TAG_SCRIPT_DATA_NUM_2", "TAG_SCRIPT_DATA_NUM_3", "TAG_SCRIPT_DATA_NUM_4", "CARDRACE", "TECH_LEVEL", "1068", "AVENGE"];
+const KEYS = ["DIVINE_SHIELD", "TAUNT", "REBORN", "POISONOUS", "VENOMOUS", "WINDFURY", "MEGA_WINDFURY", "STEALTH", "PREMIUM", "KEYWORD_RESILIENT", "IMMUNE", "CANT_ATTACK", "TAG_SCRIPT_DATA_NUM_1", "TAG_SCRIPT_DATA_NUM_2", "TAG_SCRIPT_DATA_NUM_3", "TAG_SCRIPT_DATA_NUM_4", "CARDRACE", "TECH_LEVEL", "1068", "AVENGE", "DEATHRATTLE", "BACON_RALLY", "TRIGGER_VISUAL"];
 
 const minion = (p, e, enchants) => {
   const m = { id: e.id, card: e.cardId, atk: e.tags.ATK ?? 0, hp: (e.tags.HEALTH ?? 0) - (e.tags.DAMAGE ?? 0) };

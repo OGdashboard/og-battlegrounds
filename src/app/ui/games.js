@@ -1,8 +1,7 @@
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter((k) => k !== null && k !== undefined && k !== false)); return e; };
 const place = (n) => `${n}${["th", "st", "nd", "rd"][n] ?? "th"}`, time = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), day = (t) => new Date(t).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
 const open = new Set(), fact = (n, t) => el("span", "", el("b", "", String(n)), ` ${t}`);
-const tile = (m) => { const d = el("div", m.gold ? "m g" : "m", m.name, el("span", "", `${m.atk.toLocaleString("en-US")}/${m.hp.toLocaleString("en-US")}`)); if (m.gold) d.title = "Golden"; return d; };
-const board = (l) => el("div", "board", ...(l.length ? l.map(tile) : [el("span", "q", "Empty board")]));
+const board = (l) => (l.length ? Minion.board(l) : el("div", "bd", el("span", "q", "Empty board")));
 const foe = (hero, a, b, l) => el("div", "f", el("div", "", el("b", "", hero), el("small", "", a), el("small", "", b)), l ? board(l) : el("span", "q", "Not fought yet"));
 
 function game(g) {

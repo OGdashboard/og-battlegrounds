@@ -1,5 +1,4 @@
 /** What the side panel says: the turn, your totals, your hero and this session. Plain words and numbers, ready to show. */
-import { lookup } from "../builds/comps.js";
 import { sessions } from "../builds/games.js";
 
 export const HEROES = "https://ogdashboard.com/battlegrounds/heroes";
@@ -43,8 +42,3 @@ export function sessionOf(list, pack, now) {
   if (!s?.current) return null;
   return { count: s.count, avg: s.avg, top4: s.top4, first: s.first, last: s.games.slice(0, 5).map((g) => ({ place: g.place, hero: g.hero })) };
 }
-
-/** The picture of a card. A golden copy has the picture of the card it is a copy of. */
-export const artOf = (id, pack) => `https://art.hearthstonejson.com/v1/256x/${lookupOnce(pack)(id)}.jpg`;
-let memo = null;
-const lookupOnce = (pack) => (memo?.pack === pack ? memo : (memo = { pack, f: lookup(pack) })).f;

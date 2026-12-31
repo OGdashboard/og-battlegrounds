@@ -16,7 +16,7 @@ import { report } from "./health.js";
 import { appUpdate, hand, skips, tried } from "./updater.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, "../.."), MIN = 60e3;
-const TALL = 760; // room for every opponent and their last board under the odds
+const TALL = 860; // room for every opponent and their last board under the odds
 const seed = () => { try { return JSON.parse(fs.readFileSync(path.join(root, "builds/seed.json"), "utf8")); } catch { return []; } };
 const locked = { contextIsolation: true, sandbox: true, nodeIntegration: false };
 

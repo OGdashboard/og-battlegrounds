@@ -1,9 +1,11 @@
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter((k) => k !== null && k !== undefined && k !== false)); return e; };
 const pic = (c) => { const i = new Image(); i.src = `https://art.hearthstonejson.com/v1/256x/${c.id}.jpg`; i.alt = ""; i.onerror = () => { i.style.visibility = "hidden"; }; return i; };
-const face = (c) => pic(c.commit[0][0]), mine = (c) => `comp:${c.id}` === S.follow;
-let S = null, pick = null;
-og.onState((s) => { S = s; draw(); });
+const face = (c) => pic(faces.get(c.id)), mine = (c) => `comp:${c.id}` === S.follow;
+let S = null, pick = null, faces = new Map();
+/** One picture per comp: its first key minion that no comp above it shows already. */
+const look = () => { const used = new Set(); faces = new Map(S.comps.map((c) => { const all = c.commit.flat(), x = all.find((m) => !used.has(m.id)) ?? all[0]; used.add(x.id); return [c.id, x]; })); };
+og.onState((s) => { S = s; look(); draw(); });
 
 function draw() {
   const now = S.go.map((id) => S.comps.find((c) => c.id === id)).filter(Boolean);

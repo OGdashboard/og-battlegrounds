@@ -13,7 +13,7 @@ input{appearance:none;flex:none;margin:2px 0 0;width:24px;height:24px;border:2px
 input:checked{background:#ffce54 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231a0f08' stroke-width='3.5'%3E%3Cpath d='M5 12.5 10 17.5 19 7'/%3E%3C/svg%3E")}
 select{margin-left:auto;padding:7px 10px;font:inherit;color:inherit;background:#1a0f08;border:2px solid #f6c470;border-radius:8px}
 button{padding:11px 20px;font:700 16px "Segoe UI",system-ui,sans-serif;color:#1a0f08;background:#ffce54;border:0;border-radius:8px;cursor:pointer}button:hover{filter:brightness(1.08)}
-.go{display:flex;gap:12px}
+.go{display:flex;gap:8px}.go button{flex:auto;padding:11px 8px;font-size:15px;white-space:nowrap}
 .link{padding:0;color:#f6c470;background:none;text-decoration:underline;font-weight:600}
 :focus-visible{outline:3px solid #fff7e6;outline-offset:2px}footer{margin-top:auto;display:flex;justify-content:space-between;align-items:center;font-size:14px;color:#d9c3a0}
 [hidden]{display:none!important}
@@ -24,7 +24,7 @@ button{padding:11px 20px;font:700 16px "Segoe UI",system-ui,sans-serif;color:#1a
 <div id="s" role="status"><p id="t">Starting…</p><button id="pick" hidden>Choose folder</button></div>
 <p id="how">Your odds show at the top of the screen. Point at them to see every opponent. You can close this window: the app keeps running next to the clock.</p>
 <div id="news" hidden><p>Your buys now help rank cards for everyone: cards, turns and your place, recent games too. No name.</p><button id="ok">OK</button><button class="link" id="off">Turn off</button></div>
-<div class="go"><button id="buys">Best time to buy</button><button id="builds">Winning builds</button><button id="games">Game log</button></div>
+<div class="go"><button id="comps">Comps</button><button id="buys">Best time to buy</button><button id="builds">Winning builds</button><button id="games">Game log</button></div>
 <div>
 <label><input type="checkbox" id="strip"><span>Show odds</span></label>
 <label><input type="checkbox" id="peek"><span>Show opponents' last boards<small>Point at an opponent in the game to see theirs.</small></span></label>

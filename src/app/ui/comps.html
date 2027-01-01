@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>OG Battlegrounds comps</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https://art.hearthstonejson.com; style-src 'unsafe-inline'; script-src 'self'">
+<style>
+*{box-sizing:border-box}img{font-size:0}
+body{margin:0;height:100vh;display:grid;grid-template-columns:1fr 380px;font:500 16px/1.4 "Segoe UI",system-ui,sans-serif;color:#fff7e6;background:#1a0f08;user-select:none}
+main{padding:22px 22px 30px;overflow:auto}aside{background:#24140a;overflow:auto}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+h1{margin:0;font-size:30px;line-height:1.05}h2{margin:0 0 10px;font-size:20px}
+.S{--t:#ff8f6b}.A{--t:#ffce54}.B{--t:#b6e07a}.C{--t:#8fc8e8}.D{--t:#b9aea2}
+/* A tier is a banner that hangs over its row; each comp is its key minion. */
+.row{display:grid;grid-template-columns:46px 1fr;gap:14px;margin-bottom:22px}
+.flag{height:62px;display:grid;place-items:center;padding-bottom:10px;font-size:28px;font-weight:800;color:#1a0f08;background:var(--t);clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%)}
+.l{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.c{position:relative;height:118px;border-radius:12px;overflow:hidden;background:#3a2412;box-shadow:inset 0 0 0 1px #f6c47040}
+.c img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 28%;transition:transform .2s}.c:hover img{transform:scale(1.06)}
+.c span{position:absolute;inset:auto 0 0;padding:30px 12px 9px;background:linear-gradient(#1a0f0800,#1a0f08e6 55%)}
+.c b{display:block;font-size:17px;line-height:1.15}.c small{display:block;font-size:14px;color:#ead9bb}
+.c.out{opacity:.38;filter:grayscale(.8)}.c[aria-current=true]{box-shadow:0 0 0 3px #fff7e6}.c.fit{box-shadow:0 0 0 3px #19e3ea}.c.fit small{color:#5ff3f7;font-weight:700}.c.fit[aria-current=true]{box-shadow:0 0 0 3px #19e3ea,0 0 0 6px #fff7e6}
+#now{margin-bottom:26px;padding-bottom:24px;border-bottom:1px solid #f6c47033}#now .l{grid-template-columns:repeat(3,1fr)}#now .c{height:150px}#now .c b{font-size:20px}
+.c i{position:absolute;top:0;left:12px;width:30px;height:38px;padding-bottom:6px;display:grid;place-items:center;font:800 18px "Segoe UI",system-ui,sans-serif;color:#1a0f08;background:var(--t);clip-path:polygon(0 0,100% 0,100% 100%,50% 82%,0 100%)}
+.hero{position:relative;height:200px;overflow:hidden;background:#3a2412}.hero img{width:100%;height:100%;object-fit:cover;object-position:50% 28%}.hero div{position:absolute;inset:auto 0 0;padding:60px 24px 14px;background:linear-gradient(#24140a00,#24140a 82%)}.hero p{margin:4px 0 0;color:#ead9bb}
+.in{padding:0 24px 30px}.how{margin:6px 0 16px}
+.nums{display:flex;gap:26px;margin:0 0 18px}.nums b{display:block;font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}.nums span{font-size:14px;color:#d9c3a0}.nums .you b{color:#5ff3f7}
+.go{width:100%;padding:12px;font-weight:700;text-align:center;color:#1a0f08;background:#ffce54;border-radius:8px}.go[aria-pressed=true]{background:#19e3ea}
+/* The road: start, commit, finish. */
+.road{list-style:none;margin:24px 0 0;padding:0}.road>li{position:relative;padding:0 0 20px 30px}.road>li::before{content:"";position:absolute;left:4px;top:5px;width:14px;height:14px;border-radius:50%;background:#24140a;box-shadow:inset 0 0 0 3px #19e3ea}.road>li::after{content:"";position:absolute;left:10px;top:21px;bottom:-3px;width:2px;background:#19e3ea66}.road>li:last-child::after{display:none}.road>.done::before{background:#19e3ea}
+.road h3{margin:0 0 8px;font-size:17px}
+.k{display:grid;grid-template-columns:38px 1fr auto;gap:10px;align-items:center;margin-bottom:6px}.k img{width:38px;height:38px;border-radius:50%;object-fit:cover;object-position:50% 30%;box-shadow:0 0 0 2px #f6c470;background:#0006}.k small{font-size:14px;color:#d9c3a0}.or{margin:-2px 0 4px 48px;font-size:14px;color:#d9c3a0}
+.add{margin:0;color:#ead9bb}.src{margin:6px 0 0;font-size:14px;color:#d9c3a0}
+:focus-visible{outline:3px solid #fff7e6;outline-offset:3px}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main><div id="now"></div><div id="list"></div></main><aside id="view"></aside><script src="comps.js"></script></body></html>

@@ -5,6 +5,7 @@ import { EventEmitter } from "node:events";
 import { LogGuard } from "../log/guard.js";
 import { blend, doubts, judge, words } from "../sim/judge.js";
 import { fit, nameOf, plan, tribeOf } from "../builds/comps.js";
+import { best, directions, guide, newest, say, step } from "../builds/guide.js";
 import { named } from "../builds/games.js";
 import { Library } from "../builds/library.js";
 import { forecast, normal } from "../sim/forecast.js";
@@ -20,10 +21,10 @@ const BATCHES = 40;
 
 export class Core extends EventEmitter {
   /** logs = Hearthstone's Logs folder (may come later); alive = async, is the game still open? */
-  constructor({ logs = null, dir, base, keys, bundled, fetch: f, sims = 3000, alive = async () => true, seed = [], follow = null }) {
+  constructor({ logs = null, dir, base, keys, bundled, fetch: f, sims = 3000, alive = async () => true, seed = [], follow = null, comps = null }) {
     super();
-    Object.assign(this, { logs, sims, alive, follow, lobby: new Map(), inMatch: false, last: Date.now() });
-    this.view = { phase: "waiting", turn: 0, odds: null, notice: null, foes: [], plan: null, tip: null, side: null };
+    Object.assign(this, { logs, sims, alive, follow, ownComps: comps, lobby: new Map(), inMatch: false, last: Date.now() });
+    this.view = { phase: "waiting", turn: 0, odds: null, notice: null, foes: [], plan: null, tip: null, go: [], side: null };
     this.shown = new Set();
     this.heroFile = path.join(dir, "heroes.json"); this.book = new Book(readJson(this.heroFile).rows);
     this.lib = new Library({ dir, base, keys, seed, fetch: f });
@@ -40,14 +41,14 @@ export class Core extends EventEmitter {
         this.inMatch = p !== "over"; this.next = null;
         if (p !== "fight") { this.fightOn = false; this.carry = []; }
         this.work = null;
-        this.set({ phase: p, ...(p !== "fight" && { odds: null }), ...(p !== "tavern" && { plan: null, tip: null }), ...(p === "over" && { foes: [] }) });
-        if (p === "over") { this.board = this.buy = this.lifeAt = null; this.lobby.clear(); this.duos = false; this.store.apply(); }
+        this.set({ phase: p, ...(p !== "fight" && { odds: null }), ...(p !== "tavern" && { plan: null, tip: null, go: [] }), ...(p === "over" && { foes: [] }) });
+        if (p === "over") { this.board = this.offer = this.buy = this.lifeAt = null; this.lobby.clear(); this.duos = false; this.store.apply(); }
       },
       turn: (turn) => this.set({ turn }),
       // The log shows both boards a few seconds before the first swing. That is the earliest anyone can know them.
       fight: (f) => { this.fightOn = true; this.began = Date.now(); this.carry = doubts(f, this.store.pack).filter((d) => d.id === "BG_OldGod"); this.line("start", f); this.learn(f); },
       live: (f) => this.line("live", { ...f, carry: this.carry }),
-      tavern: (f) => { if (this.fightOn) return; this.board = { board: f.sides[0].minions.map((m) => m.card), turn: f.turn, tier: f.sides[0].tier }; this.advise(); this.line("next", f); },
+      tavern: (f) => { if (this.fightOn) return; this.board = { board: f.sides[0].minions.map((m) => m.card), hand: (f.sides[0].hand ?? []).map((m) => m.card), turn: f.turn, tier: f.sides[0].tier }; this.advise(); this.line("next", f); },
       stats: (s) => { if (s.turn < this.stats?.turn) this.shown.clear(); /* the last match ended without an ending */ this.stats = s; this.beside(); },
       foes: (l) => this.set({ foes: l.map((r) => this.foe(r)) }),
       shopping: (x) => this.spend(x),
@@ -61,6 +62,7 @@ export class Core extends EventEmitter {
   /** One line on what to do with the Gold. The price is read from the button; without it, there is no advice rather than a wrong one. */
   spend(x) {
     if (this.fightOn || this.duos || this.updating) return;
+    this.offer = x.shop.map((m) => m.card); this.advise();
     if (!this.lifeAt || x.turn < this.lifeAt.at(-1)?.[0]) this.lifeAt = [];
     if (this.lifeAt.at(-1)?.[0] !== x.turn) this.lifeAt.push([x.turn, x.life]);
     let lost = 0;
@@ -114,15 +116,29 @@ export class Core extends EventEmitter {
   /** Tribes in this match, once the tavern has shown enough to tell. */
   tribes() { return (this.board?.turn ?? 0) >= 6 && this.lobby.size ? new Set(this.lobby.keys()) : null; }
   fits() { return this.board ? fit(this.lib.comps(this.store.pack), this.board.board, this.store.pack, this.tribes()) : []; }
-  /** The line under the odds in the tavern: the build you follow, or the one your board already leans to. */
+  /** The comp list that goes with today's cards. Worked out again only when new card data comes in. */
+  guide() {
+    const p = this.store.pack;
+    if (this.list?.pack !== p) { const from = newest(this.ownComps, ...(p.guides ?? [])); this.list = { pack: p, from, comps: guide(from, p) }; }
+    return this.list;
+  }
+  /** Every comp against your board, hand and Bob's offers. Nothing outside a match. */
+  ways() {
+    if (!this.board || this.duos) return [];
+    const sure = tribesOf(this.shown, this.store.pack);
+    return directions(this.guide().comps, { cards: [...this.board.board, ...this.board.hand], shop: this.offer ?? [], lobby: sure ? new Set(sure) : this.tribes() }, this.store.pack);
+  }
+  /** The line under the odds in the tavern: the comp or build you follow, or the comp your cards lean to. */
   advise() {
-    let text = null;
+    let text = null, go = [];
     if (this.board && !this.duos) try {
+      const p = this.store.pack, ways = this.ways(), top = best(ways), set = ways.find((d) => `comp:${d.id}` === this.follow);
+      go = (set ? [set, ...top.filter((d) => d !== set).slice(0, 2)] : top).map((d) => ({ tier: d.tier, name: d.name, type: d.type, ready: d.ready, have: d.have, of: d.of, buy: d.buy.length > 0, step: step(d, p, this.board.tier) }));
       const all = this.lib.comps(this.store.pack), mine = all.find((c) => c.id === this.follow);
       if (mine) text = plan(mine, this.board, this.store.pack) + (this.fits().find((x) => x.id === mine.id)?.out ? ` · No ${mine.name} seen this match` : "");
-      else { const f = this.fits()[0]; if (f && f.have >= 2 && !f.out) text = `Your board fits ${f.name} (${f.have} cards). Pick it in Builds to follow it`; }
+      else if (set || top[0]) text = say(set ?? top[0], p, this.board.tier);
     } catch (e) { this.emit("note", e.message); }
-    if (text !== this.view.plan) this.set({ plan: text });
+    if (text !== this.view.plan || JSON.stringify(go) !== JSON.stringify(this.view.go)) this.set({ plan: text, go });
   }
   /** Keeps playing the same fight out while nothing new happens. */
   refine() {
@@ -208,7 +224,7 @@ export class Core extends EventEmitter {
     this.wondered = Date.now();
     this.alive().then((on) => { if (!on && Date.now() - this.last > 20 * SEC) this.leave(); }, () => {});
   }
-  leave() { this.guard.cutOff(); this.inMatch = this.fightOn = this.duos = false; this.next = this.work = this.board = this.buy = this.lifeAt = null; this.lobby.clear(); this.shown.clear(); this.stats = null; this.set({ phase: "waiting", odds: null, notice: null, foes: [], plan: null, tip: null, side: null }); this.store.apply(); }
+  leave() { this.guard.cutOff(); this.inMatch = this.fightOn = this.duos = false; this.next = this.work = this.board = this.offer = this.buy = this.lifeAt = null; this.lobby.clear(); this.shown.clear(); this.stats = null; this.set({ phase: "waiting", odds: null, notice: null, foes: [], plan: null, tip: null, go: [], side: null }); this.store.apply(); }
   start(every) { const look = () => this.lib.check().then((got) => got && this.emit("shared")); this.store.start(every); look(); this.libTimer = setInterval(look, every); this.libTimer.unref?.(); this.timer = setInterval(() => { try { this.poll(); } catch (e) { this.emit("note", e.message); } }, 150); }
   stop() { clearInterval(this.timer); clearInterval(this.libTimer); this.store.stop(); if (this.fd !== undefined) { fs.closeSync(this.fd); this.fd = undefined; } }
 }

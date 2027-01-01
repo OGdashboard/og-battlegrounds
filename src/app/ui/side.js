@@ -8,6 +8,8 @@ og.onSide((s) => {
     if (s.hero) { put("#h span", s.hero.name); put("#h small", s.hero.games ? `Your average: ${s.hero.avg.toFixed(1)} in ${s.hero.games} ${s.hero.games === 1 ? "game" : "games"}` : "No logged games yet"); }
     $("#n").hidden = !s.rows.length; $("#n").replaceChildren(...s.rows.flatMap(([k, v]) => [el("dt", k), el("dd", v)]));
     $("#r").hidden = !s.tribes; put("#r", s.tribes ? s.tribes.join(", ") : "");
+    const c = s.go ?? []; $("#c").hidden = !c.length;
+    $("#c").replaceChildren(...c.flatMap((d) => [el("i", d.tier, d.tier), el("b", `${d.name} · ${d.type}`), el("span", d.ready ? "Commit" : `${d.have}/${d.of}`), el("small", d.step, d.buy ? "buy" : "")]));
     const g = s.session; $("#g").hidden = !g;
     if (g) {
       put("#g span", `Session: ${g.count} ${g.count === 1 ? "game" : "games"}`);

@@ -10,6 +10,7 @@ import { readJson, writeJson } from "./disk.js";
 import { enableLog, findGame, isRunning, liftLimit, nearGame } from "./game.js";
 import { present, presentBuys } from "../builds/view.js";
 import { lookup } from "../builds/comps.js";
+import { presentGuide, record } from "../builds/guide.js";
 import { sessions } from "../builds/games.js";
 import { share, shareBuys } from "../builds/share.js";
 import { report } from "./health.js";
@@ -19,6 +20,7 @@ import { spot } from "./spot.js";
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, "../.."), MIN = 60e3;
 const TALL = 860; // room for every opponent and their last board under the odds
 const seed = () => { try { return JSON.parse(fs.readFileSync(path.join(root, "builds/seed.json"), "utf8")); } catch { return []; } };
+const comps = () => { try { return JSON.parse(fs.readFileSync(path.join(root, "guides/comps.json"), "utf8")); } catch { return null; } };
 const locked = { contextIsolation: true, sandbox: true, nodeIntegration: false };
 
 export async function open({ cfg, dir, files, version, boot, keep, end }) {
@@ -28,7 +30,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   // Old installers. The one that just started us may still be closing, and Windows then won't let go of it: the next start gets it.
   try { for (const f of fs.readdirSync(dir)) if (/^setup-.*\.exe(\.tmp)?$/.test(f)) try { fs.rmSync(path.join(dir, f), { force: true }); } catch { /* in use */ } } catch { /* unreadable */ }
 
-  const core = new Core({ logs: process.env.OGBG_LOGS ?? null, dir: path.join(dir, "data"), base: cfg.base, keys: cfg.keys, alive: isRunning, follow: pref.follow, seed: seed(), bundled: () => JSON.parse(gunzipSync(fs.readFileSync(path.join(root, "build/bundled.json.gz")))) });
+  const core = new Core({ logs: process.env.OGBG_LOGS ?? null, dir: path.join(dir, "data"), base: cfg.base, keys: cfg.keys, alive: isRunning, follow: pref.follow, seed: seed(), comps: comps(), bundled: () => JSON.parse(gunzipSync(fs.readFileSync(path.join(root, "build/bundled.json.gz")))) });
 
   // ---- the strip: always on top, never takes a click or the keyboard
   const strip = new BrowserWindow({ width: 640, height: TALL, frame: false, transparent: true, resizable: false, movable: false, focusable: false, skipTaskbar: true, show: false, title: "OG Battlegrounds odds", webPreferences: { ...locked, preload: path.join(here, "preload.cjs") } });
@@ -62,14 +64,14 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   strip.loadFile(path.join(here, "ui/overlay.html"));
 
   // ---- the side panel: turn, totals, hero and session, at the right edge. Clicks go through to the game, except on its one button
-  const side = new BrowserWindow({ width: 268, height: 620, frame: false, transparent: true, resizable: false, movable: false, focusable: false, skipTaskbar: true, show: false, title: "OG Battlegrounds stats", webPreferences: { ...locked, preload: path.join(here, "ui/side.cjs") } });
+  const side = new BrowserWindow({ width: 268, height: 720, frame: false, transparent: true, resizable: false, movable: false, focusable: false, skipTaskbar: true, show: false, title: "OG Battlegrounds stats", webPreferences: { ...locked, preload: path.join(here, "ui/side.cjs") } });
   side.setAlwaysOnTop(true, "screen-saver"); side.setIgnoreMouseEvents(true);
-  const placeSide = () => { const { x, y, width, height } = (screen.getAllDisplays().find((d) => d.id === pref.screen) ?? screen.getPrimaryDisplay()).bounds; side.setBounds({ x: x + width - 268, y: y + Math.round(height * 0.05), width: 268, height: Math.min(620, Math.round(height * 0.9)) }); };
+  const placeSide = () => { const { x, y, width, height } = (screen.getAllDisplays().find((d) => d.id === pref.screen) ?? screen.getPrimaryDisplay()).bounds; side.setBounds({ x: x + width - 268, y: y + Math.round(height * 0.05), width: 268, height: Math.min(720, Math.round(height * 0.9)) }); };
   let ended = 0, hot = null, solid = false;
   const showSide = (v) => {
     if (side.isDestroyed()) return;
     if (v.phase !== "over") ended = 0; else ended ||= Date.now();
-    side.webContents.send("side", v.side);
+    side.webContents.send("side", v.side && { ...v.side, go: v.go });
     // After the match it stays a minute, so the result can be seen in the session.
     const on = pref.side && !!v.side && (!ended || Date.now() - ended < MIN);
     if (on && !side.isVisible()) { placeSide(); side.showInactive(); side.moveTop(); } else if (!on && side.isVisible()) side.hide();
@@ -120,6 +122,20 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
     win.loadFile(path.join(here, "ui/builds.html"));
   };
   const builds = () => { if (win) try { win.webContents.send("state", { who, share: pref.share, follow: pref.follow, ...present(core.lib.comps(core.store.pack, who), core.store.pack, core.fits()) }); } catch (e) { core.emit("note", e.message); } };
+  // ---- comps: the tier list, and which of them your cards lean to
+  let tiers = null;
+  const openComps = () => {
+    if (tiers) { if (tiers.isMinimized()) tiers.restore(); return tiers.focus(); }
+    tiers = new BrowserWindow({ width: 1080, height: 820, minWidth: 820, minHeight: 480, show: false, title: "OG Battlegrounds comps", icon: path.join(here, "ui/icon.png"), backgroundColor: "#1a0f08", autoHideMenuBar: true, webPreferences: { ...locked, preload: path.join(here, "ui/home.cjs") } });
+    tiers.removeMenu(); revive(tiers);
+    tiers.webContents.on("will-navigate", (e) => e.preventDefault());
+    tiers.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    tiers.once("ready-to-show", () => tiers.show());
+    tiers.webContents.on("did-finish-load", compList);
+    tiers.on("closed", () => { tiers = null; });
+    tiers.loadFile(path.join(here, "ui/comps.html"));
+  };
+  const compList = () => { if (tiers) try { const g = core.guide(); tiers.webContents.send("state", { follow: pref.follow, ...presentGuide(g.comps, g.from, core.store.pack, core.ways(), record(g.comps, core.lib.games.list, core.store.pack)) }); } catch (e) { core.emit("note", e.message); } };
   let log = null; // the game log's window
   const openGames = () => {
     if (log) { if (log.isMinimized()) log.restore(); return log.focus(); }
@@ -198,10 +214,11 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
     buysType: (v) => { ask.type = v === "spell" ? "spell" : "minion"; buys(); },
     buysTurn: (v) => { ask.turn = Number.isInteger(v) && v >= 1 && v <= 15 ? v : "best"; buys(); },
     buysBy: (v) => { ask.by = v === "use" ? "use" : "place"; buys(); },
+    comps: openComps,
     builds: openBuilds,
     games: openGames,
     who: (v) => { who = v === "mine" ? "mine" : "all"; builds(); },
-    follow: (v) => { pref.follow = core.follow = typeof v === "string" ? v.slice(0, 40) : null; save(); core.advise(); builds(); },
+    follow: (v) => { pref.follow = core.follow = typeof v === "string" ? v.slice(0, 40) : null; save(); core.advise(); builds(); compList(); },
     start: (v) => app.setLoginItemSettings({ openAtLogin: v === true, args: ["--hidden"] }),
     screen: (v) => { pref.screen = Number(v); save(); place(); placeSide(); core.set({ notice: "Your odds show here" }); },
     pick: async () => {
@@ -212,12 +229,13 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
     },
     site: () => shell.openExternal("https://ogdashboard.com/battlegrounds/add-on"),
   };
-  ipcMain.on("do", async (e, what, v) => { if ([home, win, buy].some((w) => w && e.sender === w.webContents) && Object.hasOwn(DO, what)) { await DO[what](v); tell(); } });
+  ipcMain.on("do", async (e, what, v) => { if ([home, win, buy, tiers].some((w) => w && e.sender === w.webContents) && Object.hasOwn(DO, what)) { await DO[what](v); tell(); } });
 
   // ---- tray
   const tray = new Tray(nativeImage.createFromPath(path.join(here, "ui/icon.png")).resize({ width: 32, height: 32 }));
   const menu = () => tray.setContextMenu(Menu.buildFromTemplate([
     { label: "Open OG Battlegrounds", click: openHome },
+    { label: "Comps", click: openComps },
     { label: "Builds", click: openBuilds },
     { label: "Best time to buy", click: openBuys },
     { label: "Game log", click: openGames },
@@ -252,13 +270,13 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   // ---- your wins: the ones Hearthstone already logged on this PC, and every new one
   const scan = async () => { if (core.logs && (await core.lib.scan(core.logs, core.store.pack.log, { busy: () => core.inMatch }))) { builds(); games(); buys(); give(); } };
   setTimeout(scan, 20e3); setInterval(scan, 60 * MIN); setTimeout(give, 60e3); setInterval(give, 60 * MIN);
-  core.on("game", () => { games(); buys(); give(); });
+  core.on("game", () => { compList(); games(); buys(); give(); });
   core.on("shared", () => { builds(); buys(); });
   core.on("win", () => { builds(); give(); });
 
-  let phase, plan, foes;
-  core.on("view", (v) => { show(v); showSide(v); if (v.foes !== foes) { foes = v.foes; match(); } if (v.phase !== phase || v.plan !== plan) { plan = v.plan; builds(); } if (v.phase !== phase) { phase = v.phase; tell(); if (ready && !core.inMatch) change(); } });
-  for (const e of ["pack", "broken"]) core.on(e, () => { tell(); builds(); games(); buys(); });
+  let phase, plan, foes, go;
+  core.on("view", (v) => { show(v); showSide(v); if (v.foes !== foes) { foes = v.foes; match(); } if (v.go !== go || v.phase !== phase) { go = v.go; compList(); } if (v.phase !== phase || v.plan !== plan) { plan = v.plan; builds(); } if (v.phase !== phase) { phase = v.phase; tell(); if (ready && !core.inMatch) change(); } });
+  for (const e of ["pack", "broken"]) core.on(e, () => { tell(); compList(); builds(); games(); buys(); });
   core.start(cfg.seconds.again * 1000);
   await setup();
   // Started by a person: show that it works. Started by Windows, an update or a repair: stay quiet, unless there is something they have to know first.

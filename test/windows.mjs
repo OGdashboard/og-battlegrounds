@@ -80,6 +80,11 @@ await until("the finished match is written down", () => json("data/games.json")?
 await home.js("document.getElementById('games').click()"); let logged; await until("its window opens", async () => (logged = await cdp("games.html")), 15);
 await until("and shows this session", async () => /This session[\s\S]*1 game/.test(await logged.js("document.body.innerText")), 15); assert.match(await logged.js("document.body.innerText"), /Your final board[\s\S]*Opponents, last time you fought[\s\S]*Turn 1/); assert.ok(await logged.js("!!document.querySelector('.f .mn[aria-label*=\" 3/4\"]')")); ok("with your final board and the opponent's last one"); picture("games", await logged.shot());
 
+say("Comps");
+await home.js("document.getElementById('comps').click()"); let ranked; await until("the window opens", async () => (ranked = await cdp("comps.html")), 15);
+await until("and ranks the comps", async () => /Commit on/.test(await ranked.js("document.body.innerText")), 15); picture("comps", await ranked.shot());
+await ranked.js("document.querySelector('.go').click()"); await until("a comp can be followed", () => /^comp:/.test(json("prefs.json").follow ?? ""), 10);
+
 say("Builds");
 await home.js("document.getElementById('builds').click()"); let shown; await until("the window opens", async () => (shown = await cdp("builds.html")), 15);
 await until("and shows the winning boards", async () => /Winning board/.test(await shown.js("document.body.innerText")), 15); picture("builds", await shown.shot());

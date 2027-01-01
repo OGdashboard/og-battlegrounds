@@ -47,6 +47,20 @@ Each shows win, tie and lose, plus the chance you kill them and the chance you d
 | An update that can't be installed | Tried twice, then left alone for a week |
 | Error counts | Off until ticked. Then a version number and yes/no answers, at most once a day |
 
+## Comps
+The tier list (`guides/comps.json`) comes with the card data, so a new list reaches players without an app update. `src/builds/guide.js` works out each tier and which comp your cards lean to.
+
+| Question | Answer |
+|---|---|
+| Where does a tier come from? | Our own sum, nobody's opinion: 75% where those boards finish, 25% how easy the comp is to start with today's cards |
+| Why D? | Weak, or no games to judge it by yet |
+| Whose finish data? | Firestone's public averages, credited in the window |
+| And your own? | The window shows your average with each comp, from your game log |
+| When does it say Commit? | When every card that opens the comp is on your board or in your hand |
+| And after a patch? | A card that left the tavern drops out by itself. Ratings don't change by themselves: update `guides/comps.json`, with its `at` and `build` |
+
+In the tavern the side panel shows the three best directions, and the strip the first one. "Buy" means Bob has it now. Follow a comp in the Comps window to pin it.
+
 ## Builds
 Every top 4 finish is kept on the player's PC as a short record: board per turn, cards played, place (`src/builds`). The Builds window groups them by tribe and shows early cards, final cards, tavern timing and the turn the board took off. Matches already in Hearthstone's log folder are read once. Players who say yes send their records to the website; the hourly job checks them, once a day, and publishes them signed as `live/site/builds.json`. `builds/seed.json` ships with the app.
 

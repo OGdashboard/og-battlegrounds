@@ -15,7 +15,7 @@ import { selfTest } from "../update/packs.js";
 const ops = json("ops.json"), [cmd, ...arg] = process.argv.slice(2);
 const out = (k, v) => { console.log(`${k}: ${v}`); if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${String(v).replace(/\n/g, " ")}\n`); };
 const notify = process.env.GH_TOKEN ? notifier(ops.owner) : async (m) => console.log("MAIL", m);
-const extras = { overrides: json("effects/overrides.json"), guides: json("guides/turns.json") };
+const extras = { overrides: json("effects/overrides.json"), guides: [...json("guides/turns.json"), json("guides/comps.json")] };
 const setNote = (n) => { put("live/release.json", n); put("live/site/release.json", seal("release", n, need("SIGNING_KEY"))); };
 const need = (k) => { if (!process.env[k]) throw new Error(`${k} is not set`); return process.env[k]; };
 

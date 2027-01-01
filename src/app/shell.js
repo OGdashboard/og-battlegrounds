@@ -14,6 +14,7 @@ import { sessions } from "../builds/games.js";
 import { share, shareBuys } from "../builds/share.js";
 import { report } from "./health.js";
 import { appUpdate, hand, skips, tried } from "./updater.js";
+import { spot } from "./spot.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, "../.."), MIN = 60e3;
 const TALL = 860; // room for every opponent and their last board under the odds
@@ -32,18 +33,22 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   // ---- the strip: always on top, never takes a click or the keyboard
   const strip = new BrowserWindow({ width: 640, height: TALL, frame: false, transparent: true, resizable: false, movable: false, focusable: false, skipTaskbar: true, show: false, title: "OG Battlegrounds odds", webPreferences: { ...locked, preload: path.join(here, "preload.cjs") } });
   strip.setAlwaysOnTop(true, "screen-saver"); strip.setIgnoreMouseEvents(true);
-  const place = () => { const d = screen.getAllDisplays().find((x) => x.id === pref.screen) ?? screen.getPrimaryDisplay(), { x, y, width, height } = d.bounds; strip.setBounds({ x: Math.round(x + width / 2 - 320), y, width: 640, height: Math.min(TALL, height) }); };
+  const display = () => (screen.getAllDisplays().find((x) => x.id === pref.screen) ?? screen.getPrimaryDisplay()).bounds;
+  const place = () => { const { x, y, width, height } = display(); strip.setBounds({ x: Math.round(x + width / 2 - 320), y, width: 640, height: Math.min(TALL, height) }); };
   place();
   for (const e of ["display-added", "display-removed", "display-metrics-changed"]) screen.on(e, () => { place(); placeSide(); tell(); });
+  let point = null; // the place on the leaderboard of the opponent the mouse is on
   const show = (v) => {
     if (strip.isDestroyed()) return; // the app is closing
-    strip.webContents.send("view", { ...v, peek: pref.peek });
-    const on = pref.strip && !!(v.odds || v.notice || v.plan || (pref.peek && v.phase === "tavern" && v.foes.some((f) => f.next && !f.out && f.seen?.board.length)));
+    strip.webContents.send("view", { ...v, peek: pref.peek, point });
+    const on = !!point || pref.strip && !!(v.odds || v.notice || v.plan || (pref.peek && v.phase === "tavern" && v.foes.some((f) => f.next && !f.out && f.seen?.board.length)));
     if (on && !strip.isVisible()) { place(); strip.showInactive(); strip.moveTop(); } else if (!on && strip.isVisible()) strip.hide();
   };
   // The strip lets every click through to the game, so it can't feel the mouse itself. It is told where the mouse is.
   let over = false;
   setInterval(() => {
+    const on = pref.peek && core.inMatch && !core.duos && core.view.foes.length ? spot(screen.getCursorScreenPoint(), display()) : null, foe = core.view.foes.some((f) => f.place === on) ? on : null;
+    if (foe !== point) { point = foe; show(core.view); }
     if (strip.isDestroyed() || !strip.isVisible()) { over = false; return; }
     const c = screen.getCursorScreenPoint(), b = strip.getBounds(), at = { x: c.x - b.x, y: c.y - b.y }, inside = at.x >= 0 && at.y >= 0 && at.x < b.width && at.y < b.height;
     if (inside || over) strip.webContents.send("mouse", inside ? at : null);

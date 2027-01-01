@@ -63,6 +63,10 @@ await until("the mouse on the strip opens the list of opponents", listed, 10); a
 mouse(5, 500); await until("and it closes again", async () => !(await listed()), 10);
 fs.appendFileSync(file, line("PowerTaskList", fight).join("\r\n") + "\r\n"); mouse(wide >> 1, 25);
 await until("once the fight is on screen, the list shows the opponent's board", async () => (await listed()) && (await strip.js("!!document.querySelector('#f .mn[aria-label*=\" 3/4\"]')")), 15); picture("foes", await strip.shot()); mouse(5, 500);
+const tall = +execFileSync("powershell", ["-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height"], { encoding: "utf8" }).trim(), pointed = () => strip.js("document.getElementById('b').classList.contains('at')");
+mouse(Math.round(wide / 2 - 0.61 * tall), Math.round(0.281 * tall)); // second place on the game's leaderboard: the opponent
+await until("pointing at an opponent in the game shows that opponent's board alone", async () => (await pointed()) && (await strip.js("!!document.querySelector('#e .mn[aria-label*=\" 3/4\"]') && getComputedStyle(document.getElementById('o')).display === 'none'")), 10); picture("pointed", await strip.shot());
+mouse(Math.round(wide / 2 - 0.61 * tall), Math.round(0.194 * tall)); await until("pointing at yourself shows nothing extra", async () => !(await pointed()), 10); mouse(5, 500);
 fs.appendFileSync(file, line("PowerTaskList", ["TAG_CHANGE Entity=GameEntity tag=STEP value=MAIN_END", "TAG_CHANGE Entity=GameEntity tag=STEP value=FINAL_GAMEOVER"]).join("\r\n") + "\r\n");
 await until("and it is gone after the match", async () => (await strip.js("document.visibilityState")) === "hidden", 15);
 

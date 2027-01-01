@@ -1,5 +1,5 @@
 const $ = (q) => document.querySelector(q), put = (q, t) => { const e = $(q); e.textContent = t ?? ""; e.hidden = !t; };
-let foes = [], over = false, peek = false, drawn = "", now = 0;
+let foes = [], over = false, peek = false, point = null, drawn = "", now = 0;
 const cell = (t, c) => { const d = document.createElement("td"); d.textContent = t; if (c) d.className = c; return d; };
 /** Opponents: tavern tier and health, as the leaderboard shows them, plus the last board you saw. Shown while the mouse is on the strip. */
 const list = () => {
@@ -16,15 +16,20 @@ const list = () => {
     return [tr, b];
   }));
 };
-const ago = (t) => { const n = now - t; return n === 1 ? "last turn" : n > 1 ? `${n} turns ago` : `turn ${t}`; };
-/** The board your next opponent had the last time you fought. In the tavern only, and out of the way while the full list is open. */
+const ago = (t) => { const n = now - t; return n === 0 ? "this turn" : n === 1 ? "last turn" : n > 1 ? `${n} turns ago` : `turn ${t}`; };
+/**
+ * The board an opponent had the last time you fought. The one you point at on the game's leaderboard, in place of everything else;
+ * otherwise your next one, in the tavern only, and out of the way while the full list is open.
+ */
 const preview = () => {
-  const r = peek && !over && foes.find((x) => x.next && !x.out && x.seen?.board.length), key = r ? JSON.stringify([r.name, r.seen, now]) : "";
+  const at = point && foes.find((x) => x.place === point), r = at || (peek && !over && foes.find((x) => x.next && !x.out && x.seen?.board.length)), key = r ? JSON.stringify([!!at, r.name, r.tier, r.life, r.seen, now]) : "";
+  $("#b").classList.toggle("at", !!at);
   $("#e").hidden = !r;
   if (!r || key === drawn) return;
   drawn = key;
-  $("#e span").textContent = `Seen ${ago(r.seen.turn)}${r.seen.tribe ? ` · ${r.seen.tribe}` : ""}`;
-  $("#e .bd").replaceWith(Minion.board(r.seen.board));
+  put("#e b", at && `${r.name} · ${r.out ? "Out" : `Tavern ${r.tier} · ${r.life} health`}`);
+  $("#e span").textContent = !r.seen ? "Not fought yet" : `${r.seen.board.length ? "Seen" : "Empty board,"} ${ago(r.seen.turn)}${r.seen.tribe ? ` · ${r.seen.tribe}` : ""}`;
+  $("#e .bd").replaceWith(Minion.board(r.seen?.board ?? []));
 };
 og.onMouse((p) => { const b = $("#b").getBoundingClientRect(), on = !!p && !$("#b").hidden && p.x >= b.left && p.x <= b.right && p.y <= b.bottom; if (on !== over) { over = on; list(); } });
 const STAGE = { next: "Next fight", start: "This fight", live: "Live" };
@@ -37,7 +42,7 @@ og.onView((v) => {
   // The turn a hero gets its big thing: said on that turn and the one before.
   const soon = next && o?.stage === "next" ? (next.grows ?? []).find((t) => t === v.turn || t === v.turn + 1) : null;
   put("#h", soon ? `${next.name} gets stronger ${soon === v.turn ? "this turn" : "next turn"}` : null);
-  foes = v.foes ?? []; now = v.turn ?? 0; peek = v.peek === true && v.phase === "tavern"; list();
+  foes = v.foes ?? []; now = v.turn ?? 0; peek = v.peek === true && v.phase === "tavern"; point = v.point ?? null; list();
   $("#b").hidden = !o && !v.notice && !v.plan && !v.tip && $("#e").hidden;
   if (o) {
     put("#o .w", "Win " + w.win); put("#o .t", "Tie " + w.tie); put("#o .l", "Lose " + w.lose);

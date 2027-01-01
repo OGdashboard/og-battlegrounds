@@ -31,6 +31,8 @@ Boards are drawn as they stood (`src/app/ui/minion.js`): left to right, golden o
 
 The side panel (`src/log/counters.js`, `src/app/side.js`) shows the turn, your hero with your own average and a button to its tips on the website, your totals (Blood Gems, tavern spells, spells cast, Gold next turn and lasting bonuses), the five tribes, and this session. The totals are the game's own, read off your player, and only in the tavern. Clicks go through to the game, except on the button.
 
+Point at an opponent on the game's own leaderboard (`src/app/spot.js`) and the strip shows that one's last board, in the tavern and in fights. Solo only, and with the game filling the screen.
+
 Point at the strip for every opponent's tavern tier, health and the board they had the last time you fought them.
 
 Each shows win, tie and lose, plus the chance you kill them and the chance you die (tavern tier + tiers left standing, against health + armor, with the early-game damage limit).

@@ -14,11 +14,11 @@ export const HOURS = 3600e3;
 export class PackStore {
   constructor({ dir, base, keys, bundled, fetch: f = fetch, busy = () => false, log = () => {} }) {
     Object.assign(this, { dir, base, keys, bundled, fetch: f, busy, log });
-    fs.mkdirSync(dir, { recursive: true });
+    try { fs.mkdirSync(dir, { recursive: true }); } catch { /* without a folder it still works, it just can't keep anything */ }
     this.state = this.readState();
   }
   readState() { try { return JSON.parse(fs.readFileSync(path.join(this.dir, "state.json"), "utf8")); } catch { return {}; } }
-  save() { this.write("state.json", JSON.stringify(this.state)); }
+  save() { try { this.write("state.json", JSON.stringify(this.state)); } catch (e) { this.log(`not kept: ${e.message}`); } }
   /** Written beside and then renamed, so a power cut never leaves half a file. */
   write(name, data) { const p = path.join(this.dir, name); fs.writeFileSync(p + ".tmp", data); fs.renameSync(p + ".tmp", p); }
   read(slot) {
@@ -58,20 +58,29 @@ export class PackStore {
   }
   /** Call again when a match ends. */
   apply() {
-    if (!this.ready || this.busy()) return false;
+    if (this.busy()) return false;
+    if (!this.ready) { if (this.bad) this.back(this.bad); return false; }
     const { text, note, file, pack } = this.ready;
-    if (this.from === "current") for (const x of ["pack", "note"]) this.write(`previous.${x}`, fs.readFileSync(path.join(this.dir, `current.${x}`)));
+    // A full disk or a virus scanner holding a file must not stop the match or the app: the new data is then used without being kept.
+    try {
+    if (this.from === "current" && !this.bad) for (const x of ["pack", "note"]) this.write(`previous.${x}`, fs.readFileSync(path.join(this.dir, `current.${x}`)));
     this.write("current.pack", file); this.write("current.note", text);
-    this.pack = pack; this.note = note; this.from = "current"; this.ready = null; this.lastError = null; this.errors = 0;
+    } catch (e) { this.log(`new data not kept on disk: ${e.message}`); }
+    this.pack = pack; this.note = note; this.from = "current"; this.ready = null; this.lastError = null; this.errors = 0; this.bad = null;
     this.onChange?.(pack);
     return true;
   }
   /** Too many fight errors with this pack: step back to the last good one and don't take this one again. */
   problem(e) {
     this.errors = (this.errors ?? 0) + 1;
-    if (this.errors < 3 || this.from !== "current" || this.busy()) return false;
+    if (this.errors < 3 || this.from !== "current") return false;
+    if (this.busy()) { this.bad = e; return false; } // fights go wrong during a match, so this is nearly always settled when it ends
+    return this.back(e);
+  }
+  back(e) {
+    this.bad = null;
     this.state.refused = this.note.seq; this.save();
-    for (const x of ["pack", "note"]) fs.rmSync(path.join(this.dir, `current.${x}`), { force: true });
+    for (const x of ["pack", "note"]) try { fs.rmSync(path.join(this.dir, `current.${x}`), { force: true }); } catch { /* held by another program; it is refused by number too */ }
     this.log(`stepped back from build ${this.note.build}: ${e.message}`);
     this.load(); this.errors = 0; this.onChange?.(this.pack);
     return true;

@@ -15,7 +15,7 @@ export class LiveWatcher {
     this.on = on;
     this.seen = new Map();
     this.parser = new LogParser({ ...spec, line: spec.shown }, {
-      game: () => { this.seen.clear(); this.armed = false; this.f = null; this.phase = null; this.lastTavern = ""; this.lastFoes = ""; this.lastStats = ""; this.lastShop = ""; this.spells = null; this.on.game?.(); this.set("tavern"); },
+      game: () => { this.dirty = true; this.seen.clear(); this.armed = false; this.f = null; this.phase = null; this.lastTavern = ""; this.lastFoes = ""; this.lastStats = ""; this.lastShop = ""; this.spells = null; this.on.game?.(); this.set("tavern"); },
       fightArm: () => { if (!this.f) this.armed = true; },
       step: (v, p) => {
         if (v === "MAIN_START" && this.armed) this.begin(p);
@@ -64,6 +64,7 @@ export class LiveWatcher {
   set(ph) { if (ph !== this.phase) { this.phase = ph; this.on.phase?.(ph); } }
   begin(p) {
     this.armed = false; this.fresh = null;
+    if (p.players.length < 2) return; // the log was cut off at the front
     this.hit = [new Set(), new Set()]; this.deaths = new Map(); this.cur = null;
     this.f = { type: p.gameType, seed: p.ents.get(p.gameId)?.tags.GAME_SEED, turn: p.turn / 2, cap: capOf(p), sides: snapshot(p) };
     const foe = this.f.sides[1];

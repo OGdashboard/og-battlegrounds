@@ -15,7 +15,7 @@ export class LogGuard {
     this.spec = spec;
     this.features = { fights: true, turns: true, live: !!spec.shown };
     this.unread = 0;
-    this.lines = []; this.repaired = null; this.fights = 0; this.tried = false;
+    this.lines = []; this.repaired = null; this.fights = 0; this.from = 0; this.tried = false;
     this.w = this.watcher(spec);
     this.v = this.screen(spec);
   }
@@ -36,6 +36,10 @@ export class LogGuard {
   }
   /** The match stops here without an ending. What was seen of it still goes in the game log. */
   cutOff() { const g = this.rec?.game(); if (g && this.features.live) this.on.game?.(g); }
+  /** Where the match is: "tavern", "fight" or "over". */
+  now() { return this.features.live ? this.v?.phase : this.phase; }
+  /** Say everything about the tavern once more, as if it were new. */
+  again() { const v = this.v; if (v) { v.lastTavern = v.lastFoes = v.lastStats = v.lastShop = ""; v.dirty = true; } }
   /** Caught up with the log: look at the tavern once. */
   flush() { if (this.features.live) this.v?.flush(); }
   watcher(spec) {
@@ -45,11 +49,16 @@ export class LogGuard {
       fight: (f) => { this.fights++; if (this.features.live && this.fights >= 3 && !this.liveStarts) this.off("live", "on-screen lines not followed"); if (this.features.fights) on.fight?.(f); },
       result: (f) => { this.rec?.results.push(f.result); on.result?.(f); },
     });
-    w.parser.on.turn = (t) => { this.turn = t; if (this.features.turns) on.turn?.(Math.ceil(t / 2)); this.checkFights(); };
+    w.parser.on.turn = (t) => { this.turn = t; this.from ||= t; if (this.features.turns) on.turn?.(Math.ceil(t / 2)); this.checkFights(); };
     return w;
   }
   feed(line) {
-    if (/CREATE_GAME/.test(line) && /DebugPrintPower|Power/.test(line) && !/PowerTaskList/.test(line)) { this.lines = []; this.fights = 0; this.turn = 0; this.liveStarts = 0; }
+    if (/CREATE_GAME/.test(line) && /DebugPrintPower|Power/.test(line) && !/PowerTaskList/.test(line)) { this.lines = []; 
+      // Every match is judged by its own lines. One that could not be read says nothing about the next.
+      if (this.tried && !this.features.fights) { this.use(this.spec); this.on.repaired?.(0); }
+      this.fights = this.turn = this.from = this.liveStarts = this.unread = 0; Object.assign(this.w.parser.stats, { power: 0, known: 0, foreign: 0 }); this.w.parser.recent = [];
+      if (this.missed) { this.missed = false; this.features.fights = true; this.on.repaired?.(0); }
+    }
     if (!this.tried && this.lines.length < KEEP) this.lines.push(line);
     this.w.feed(line);
     if (this.features.live && line.includes("PowerTaskList")) {
@@ -59,8 +68,11 @@ export class LogGuard {
     const s = this.w.parser.stats, unread = s.foreign + (s.power - s.known);
     if (!this.tried && unread >= 200 && unread > 0.1 * (s.power + s.foreign)) this.repair();
   }
-  /** Two whole rounds without seeing a single fight means the "fight starts" marker is gone. */
-  checkFights() { if (this.features.fights && (this.turn ?? 0) >= 5 && this.fights === 0) this.off("fights", "no fight seen in two rounds"); }
+  /**
+   * Two whole rounds without seeing a single fight means the "fight starts" marker is gone.
+   * Counted from the first turn we saw: after a lost connection the log starts over in the middle of a match. Other modes have no fights. The next match gets a new chance.
+   */
+  checkFights() { const type = this.w?.parser.gameType; if (type && !/BATTLEGROUNDS/.test(type)) return; if (this.features.fights && (this.turn ?? 0) - this.from >= 4 && this.fights === 0) { this.missed = true; this.off("fights", "no fight seen in two rounds"); } }
   repair() {
     this.tried = true;
     const alt = this.spec.alternates ?? {}, max = Math.max(0, ...Object.values(alt).map((l) => l.length));

@@ -127,6 +127,7 @@ export class FightWatcher {
   gameDef(p) { return p.ents.get(p.gameId)?.tags.PROPOSED_DEFENDER ?? -1; }
   begin(p) {
     this.armed = false;
+    if (p.players.length < 2) return; // the log was cut off at the front
     this.f = { game: this.game, build: p.build, type: p.gameType, seed: p.ents.get(p.gameId)?.tags.GAME_SEED, turn: p.turn / 2, cap: capOf(p), sides: snapshot(p), trace: [] };
     this.on.phase?.("fight");
     this.on.fight?.(this.f);

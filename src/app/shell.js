@@ -57,7 +57,8 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
     over = inside;
   }, 120);
   // A strip that dies is a crash to count, but not one to bother the player with: it comes back by itself.
-  const revive = (w) => w.webContents.on("render-process-gone", (_, d) => { if (d.reason === "clean-exit") return; keep({ crash: { version } }); setTimeout(() => !w.isDestroyed() && w.reload(), 1000); });
+  // Each time within ten minutes it waits longer, so a PC that is out of memory is not kept busy with it.
+  const revive = (w) => { let gone = []; w.webContents.on("render-process-gone", (_, d) => { if (d.reason === "clean-exit") return; const t = Date.now(); gone = [...gone.filter((x) => t - x < 10 * MIN), t]; keep({ crash: { version } }); setTimeout(() => !w.isDestroyed() && w.reload(), Math.min(MIN, 1000 * 2 ** (gone.length - 1))); }); };
   revive(strip);
   strip.on("session-end", end); // Windows is shutting down
   strip.webContents.on("did-finish-load", () => show(core.view));
@@ -222,9 +223,10 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
     start: (v) => app.setLoginItemSettings({ openAtLogin: v === true, args: ["--hidden"] }),
     screen: (v) => { pref.screen = Number(v); save(); place(); placeSide(); core.set({ notice: "Your odds show here" }); },
     pick: async () => {
-      const r = await dialog.showOpenDialog(home, { title: "Choose your Hearthstone folder", properties: ["openDirectory"] }), d = r.filePaths[0] && nearGame(r.filePaths[0]);
+      const at = home; if (!at) return;
+      const r = await dialog.showOpenDialog(at, { title: "Choose your Hearthstone folder", properties: ["openDirectory"] }), d = r.filePaths[0] && nearGame(r.filePaths[0]);
       if (r.canceled) return;
-      if (!d) return void dialog.showMessageBox(home, { type: "info", message: "Hearthstone isn't in that folder", detail: "Choose the folder that holds Hearthstone.exe." });
+      if (!d) return void (at.isDestroyed() || dialog.showMessageBox(at, { type: "info", message: "Hearthstone isn't in that folder", detail: "Choose the folder that holds Hearthstone.exe." }));
       pref.game = d; save(); await setup();
     },
     site: () => shell.openExternal("https://ogdashboard.com/battlegrounds/add-on"),

@@ -218,13 +218,13 @@ class Fight {
  * With `heroes` ([{ life, tier }, ...]) it also counts killing blows. Damage is the winner's tavern tier plus the tiers
  * of what is left standing, held to `cap` early in the game.
  */
-export function simulate(a, b, pack, { n = 2000, seed = 1, heroes, cap, ms, ...opt } = {}) {
+export function simulate(a, b, pack, { n = 2000, seed = 1, heroes, cap, ms, least = 400, ...opt } = {}) {
   const r = rng(seed), out = { win: 0, tie: 0, loss: 0, kill: 0, die: 0, dealt: 0, taken: 0, n }, hits = [{}, {}]; // how often each amount of damage came up: yours, theirs
   const hit = (left, side) => Math.min(cap ?? Infinity, left + (heroes?.[side]?.tier ?? 0));
-  // With a time limit, big boards settle for fewer runs instead of a late answer. Never fewer than 400.
+  // With a time limit, big boards settle for fewer runs instead of a late answer. Never fewer than `least`.
   const stop = ms ? performance.now() + ms : Infinity;
   for (let k = 0; k < n; k++) {
-    if (ms && k >= Math.min(400, n) && k % 50 === 0 && performance.now() > stop) { out.n = n = k; break; }
+    if (ms && k >= Math.min(least, n) && k % Math.min(50, least) === 0 && performance.now() > stop) { out.n = n = k; break; }
     const x = new Fight(a, b, pack, r, opt).run();
     if (x > 0) { const d = hit(x, 0); out.win++; out.dealt += d; hits[0][d] = (hits[0][d] ?? 0) + 1; if (heroes?.[1]?.life != null && d >= heroes[1].life) out.kill++; }
     else if (x < 0) { const d = hit(-x, 1); out.loss++; out.taken += d; hits[1][d] = (hits[1][d] ?? 0) + 1; if (heroes?.[0]?.life != null && d >= heroes[0].life) out.die++; }

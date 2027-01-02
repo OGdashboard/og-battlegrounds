@@ -63,7 +63,7 @@ export class LogParser {
     const R = this.re, S = this.stats;
     S.power++;
     let m;
-    if ((m = R.tag.exec(t))) { S.known++; if (this.cur) this.cur.tags[T[m[1]] ?? m[1]] = val(m[2]); return; }
+    if ((m = R.tag.exec(t))) { S.known++; if (this.cur) { const k = T[m[1]] ?? m[1], v = val(m[2]); this.cur.tags[k] = v; if (k === "TURN" && this.cur.id === this.gameId && v > 0) this.turn = v; /* back after a lost connection */ } return; }
     if ((m = R.change.exec(t))) {
       S.known++;
       const id = this.ref(m[1]), tag = T[m[2]] ?? m[2], v = val(m[3]);

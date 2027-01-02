@@ -41,7 +41,7 @@ export function forecast(t, pack, { n = 1500, skip, ms, seed = 0, book } = {}) {
   const out = { win: 0, tie: 0, loss: 0, kill: 0, die: 0 }, hits = [{}, {}];
   for (const [g, l] of groups.entries()) for (const [i, s] of l.entries()) {
     const sides = begin([me, { ...s, hero: foe.hero, life: foe.life, tier: foe.tier, ghost: foe.ghost }], t.turn, pack, g < seen);
-    const j = judge({ type: t.type, cap: t.cap, sides }, pack, { n: Math.ceil(n / groups.length / l.length), seed: seed * 1009 + i + 1, ms: ms && ms / groups.length / l.length });
+    const j = judge({ type: t.type, cap: t.cap, sides }, pack, { n: Math.ceil(n / groups.length / l.length), seed: seed * 1009 + i + 1, ms: ms && ms / groups.length / l.length, least: 10 });
     for (const k in out) out[k] += j[k] / l.length / groups.length;
     hits.forEach((h, k) => pour(h, j.hits[k], 1 / l.length / groups.length));
     out.canKill = j.canKill; out.canDie = j.canDie; out.ghost = j.ghost;

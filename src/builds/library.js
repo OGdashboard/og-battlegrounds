@@ -51,6 +51,11 @@ export class Library {
   }
   /** Matches Hearthstone already logged on this PC, read once in small bites so nothing stutters. */
   async scan(logs, spec, { busy = () => false } = {}) {
+    if (this.scanning) return 0; // the last look is still waiting for a match to end
+    this.scanning = true;
+    try { return await this.look(logs, spec, busy); } finally { this.scanning = false; }
+  }
+  async look(logs, spec, busy) {
     let found = 0, dirs = [];
     try { dirs = fs.readdirSync(logs).filter((n) => /^Hearthstone_/.test(n)); } catch { return 0; }
     for (const d of dirs) for (const n of ["Power_old.log", "Power.log"]) {

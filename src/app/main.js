@@ -34,16 +34,27 @@ async function start() {
   const end = () => keep({ ended: true, settled: true, died: 0 });
   app.on("before-quit", end);
 
-  let up = false, failing = false;
+  // Hearthstone and the graphics driver can take the app's drawing process down with them. It may come back as often as it needs to,
+  // and a PC where that keeps happening gets plain drawing from the next start on.
+  app.commandLine.appendSwitch("disable-gpu-process-crash-limit");
+  if (boot.gpu?.version === version && boot.gpu.n >= 3) app.disableHardwareAcceleration();
+  app.on("child-process-gone", (_, d) => { if (d.type === "GPU" && !["clean-exit", "killed"].includes(d.reason)) keep({ gpu: { version, n: (boot.gpu?.version === version ? boot.gpu.n : 0) + 1 } }); });
+
+  let up = false, failing = false, slips = [];
   const fail = (e) => {
     if (failing) return;
+    if (up) {
+      // One thing went wrong in an app that runs: write it down and carry on. Starting again in the middle of a match is for when it won't stop.
+      const t = Date.now(); slips = [...slips.filter((x) => t - x < 60e3), t];
+      if (slips.length === 1) keep({ crash: { version }, why: String(e?.stack ?? e).slice(0, 800) });
+      if (slips.length < 20 || (boot.falls ?? []).filter((x) => t - x < 3600e3).length >= 5) return;
+    }
     failing = true;
     const now = Date.now(), falls = (boot.falls ?? []).filter((t) => now - t < 3600e3);
     keep({ falls: [...falls, now], crash: { version }, why: String(e?.stack ?? e).slice(0, 800) });
     // A short breath before starting again, so a quick crash does not turn into a flicker.
     if (falls.length < 5) return void setTimeout(() => { app.relaunch({ args: ["--hidden"] }); app.exit(1); }, 2000);
     failing = false;
-    if (up) return; // still standing after several restarts this hour: carry on rather than blink on and off
     dialog.showErrorBox("OG Battlegrounds", "The app can't start right now. It looks for a repair by itself the next time you open it. You can also download it again at ogdashboard.com.");
     app.exit(1);
   };

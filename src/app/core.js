@@ -34,6 +34,12 @@ export class Core extends EventEmitter {
     this.store.load();
     this.guard = this.makeGuard(this.store.pack.log);
   }
+  /** A window that stumbles over a view must never stop the log from being read. */
+  emit(name, ...x) { try { return super.emit(name, ...x); } catch (e) { if (name !== "note") this.fault(e); return true; } }
+  /** Something went wrong in one step. It is noted, and the match goes on. */
+  fault(e) { this.emit("note", e?.message ?? String(e)); }
+  /** One line of the log. A line we trip over costs that line, never the ones after it. */
+  read(x) { try { this.guard.feed(x); } catch (e) { this.fault(e); } }
   makeGuard(spec) {
     return new LogGuard(spec, {
       phase: (p) => {
@@ -49,7 +55,7 @@ export class Core extends EventEmitter {
       fight: (f) => { this.fightOn = true; this.began = Date.now(); this.carry = doubts(f, this.store.pack).filter((d) => d.id === "BG_OldGod"); this.line("start", f); this.learn(f); },
       live: (f) => this.line("live", { ...f, carry: this.carry }),
       tavern: (f) => { if (this.fightOn) return; this.board = { board: f.sides[0].minions.map((m) => m.card), hand: (f.sides[0].hand ?? []).map((m) => m.card), turn: f.turn, tier: f.sides[0].tier }; this.advise(); this.line("next", f); },
-      stats: (s) => { if (s.turn < this.stats?.turn) this.shown.clear(); /* the last match ended without an ending */ this.stats = s; this.beside(); },
+      stats: (s) => { if (s.type && !/BATTLEGROUNDS/.test(s.type)) return; if (s.turn < this.stats?.turn) this.shown.clear(); /* the last match ended without an ending */ this.stats = s; this.beside(); },
       foes: (l) => this.set({ foes: l.map((r) => this.foe(r)) }),
       shopping: (x) => this.spend(x),
       shop: (card) => { this.shown.add(card); for (const t of this.store.pack.cards[card]?.races ?? []) if (this.store.pack.cards[card].pool) this.lobby.set(t, (this.lobby.get(t) ?? new Set()).add(card)); },
@@ -143,13 +149,15 @@ export class Core extends EventEmitter {
   /** Keeps playing the same fight out while nothing new happens. */
   refine() {
     const w = this.work;
-    if (!w || !this.view.odds || w.k >= BATCHES) return;
+    if (!w || !this.view.odds || w.k >= BATCHES || Date.now() < (this.rested ?? 0)) return;
+    const from = Date.now();
     try {
       const opt = { n: this.sims, ms: 60, seed: ++w.k + 1, book: this.book }, j = w.stage === "next" ? forecast(w.f, this.store.pack, opt) : judge(w.f, this.store.pack, opt);
       if (!j) return void (this.work = null);
       w.j = blend(w.j, j);
       this.set({ odds: { ...w.j, stage: w.stage, text: words(w.j) } });
     } catch { this.work = null; }
+    this.rested = Date.now() + 2 * (Date.now() - from); // big boards on a slow PC: leave room for the mouse and the log
   }
   /** Works out only the newest situation, so catching up on a long log costs nothing. */
   answer() {
@@ -187,7 +195,7 @@ export class Core extends EventEmitter {
     this.fd = fd;
     // A log that was there before us may be from last night. It means nothing until it grows.
     this.asleep = this.settled ? 0 : fs.fstatSync(this.fd).size;
-    Object.assign(this, { file: p, pos: 0, rest: "", tail: new TextDecoder(), inMatch: false, cut: false, told: false, last: Date.now() });
+    Object.assign(this, { file: p, pos: 0, rest: "", tail: new TextDecoder(), inMatch: false, away: false, cut: false, told: false, last: Date.now() });
   }
   /** Reads whatever is new. Cheap to call often. */
   poll() {
@@ -209,9 +217,11 @@ export class Core extends EventEmitter {
       this.pos += n;
       const l = (this.rest + this.tail.decode(buf.subarray(0, n), { stream: true })).split("\n");
       this.rest = l.pop();
-      for (const x of l) { this.guard.feed(x); if (x.length > 1) this.cut = x.includes("Truncating log"); }
+      for (const x of l) { this.read(x); if (x.length > 1) this.cut = x.includes("Truncating log"); }
       if (!this.cut) this.told = false;
+      if (Date.now() - this.last > 200 && this.pos < size) return; // a long log is caught up with in bites, so nothing freezes
     }
+    this.back();
     this.answer();
   }
   /** Nothing new. Fine for a while, but odds left standing over a closed game are not. */
@@ -224,7 +234,14 @@ export class Core extends EventEmitter {
     this.wondered = Date.now();
     this.alive().then((on) => { if (!on && Date.now() - this.last > 20 * SEC) this.leave(); }, () => {});
   }
-  leave() { this.guard.cutOff(); this.inMatch = this.fightOn = this.duos = false; this.next = this.work = this.board = this.offer = this.buy = this.lifeAt = null; this.lobby.clear(); this.shown.clear(); this.stats = null; this.set({ phase: "waiting", odds: null, notice: null, foes: [], plan: null, tip: null, go: [], side: null }); this.store.apply(); }
+  /** The log went quiet for minutes and then went on: still the same match. Without this, an update could start in the middle of it. */
+  back() {
+    if (!this.away) return;
+    this.away = false;
+    const ph = this.guard.now();
+    if (!this.inMatch && ph && ph !== "over") { this.guard.on.phase(ph); this.guard.again(); }
+  }
+  leave() { this.away = true; try { this.guard.cutOff(); } catch (e) { this.fault(e); } this.inMatch = this.fightOn = this.duos = false; this.next = this.work = this.board = this.offer = this.buy = this.lifeAt = null; this.lobby.clear(); this.shown.clear(); this.stats = null; this.set({ phase: "waiting", odds: null, notice: null, foes: [], plan: null, tip: null, go: [], side: null }); this.store.apply(); }
   start(every) { const look = () => this.lib.check().then((got) => got && this.emit("shared")); this.store.start(every); look(); this.libTimer = setInterval(look, every); this.libTimer.unref?.(); this.timer = setInterval(() => { try { this.poll(); } catch (e) { this.emit("note", e.message); } }, 150); }
   stop() { clearInterval(this.timer); clearInterval(this.libTimer); this.store.stop(); if (this.fd !== undefined) { fs.closeSync(this.fd); this.fd = undefined; } }
 }

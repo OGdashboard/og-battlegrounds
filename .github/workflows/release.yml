@@ -1,5 +1,5 @@
 name: App release
-# Proves the app on Windows, builds the installer, tries that exact file, then sends it to the owner's PC only. "Send to everyone" does the rest.
+# Proves the app on Windows, builds the installer, tries that exact file, then sends it to the owner's PC and, when all of that worked, to everyone.
 on:
   workflow_dispatch:
 permissions: {}
@@ -72,3 +72,12 @@ jobs:
       - uses: actions/deploy-pages@v4
       - name: Fetch what players get and check it with the app's own keys
         run: node src/ops/run.js check-live installer
+  # Only reached when every step above passed. "Send to everyone" can still be run by hand.
+  everyone:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - run: gh workflow run everyone.yml --ref main -R "${{ github.repository }}"

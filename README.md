@@ -7,7 +7,7 @@ A free, self-updating Hearthstone Battlegrounds helper by Original Gamers LLC. I
 |---|---|
 | Card data, effects, log patterns, guides | Signed packs in `live/site`, served by GitHub Pages |
 | New patches | `.github/workflows/watch.yml`, hourly |
-| App versions | `.github/workflows/release.yml` sends one to the owner's PC only. `.github/workflows/everyone.yml` sends it to everyone |
+| App versions | `.github/workflows/release.yml` tests one, sends it to the owner's PC and then starts `.github/workflows/everyone.yml`, which sends it to everyone |
 | AI-written effects | `.github/workflows/effects.yml`, off while `aiMonthlyCapUSD` in `ops.json` is 0 |
 | Proof on Windows | `test/windows.mjs`, run before every release: install, a match, an update, a tampered update, a rollback, a version that won't start |
 | Kill switch | Actions tab, Patch watcher, Disable workflow. Players keep the last good data |
@@ -92,9 +92,9 @@ One bad log line costs that line. An error in the running app is written to `boo
 An effect counts as confirmed only after it matched at least 3 moments in recorded real fights, with no contradiction. Until then the fight says "Estimate" and names the card. More recorded games (`replays/`) mean fewer estimates.
 
 ## Releasing the app
-Actions tab, App release, Run workflow. It proves the app on Windows first, then sends it to the owner's PC and nobody else. Nothing moves on by itself.
+Actions tab, App release, Run workflow. It proves the app on Windows first, then sends it to the owner's PC and, when every step passed, to everyone.
 
-Tried it and happy? Actions tab, Send to everyone, Run workflow. Every player gets it at their app's next check (when it starts and every 3 hours, never during a match), and so do new downloads. If it crashes for people, the hourly job pulls it back.
+Send to everyone can also be run by hand. Every player gets it at their app's next check (when it starts and every 3 hours, never during a match), and so do new downloads. If it crashes for people, the hourly job pulls it back.
 
 The owner's PC is listed in `ops.json` under `first`, as a fingerprint of the `install` value in `%APPDATA%\OG Battlegrounds\prefs.json`: `node -e "import('./src/update/release.js').then(r=>console.log(r.mark('<install>')))"`. Add a line for each PC that should go first. An app older than 1.0.7 can't be told apart, so the owner installs 1.0.7 by hand once.
 

@@ -1,22 +1,22 @@
 {
-  "version": "1.0.17",
-  "stable": "1.0.14",
-  "percent": 100,
+  "version": "1.0.18",
+  "stable": "1.0.17",
+  "percent": 0,
   "first": [
     "bdb0b7524b3bf862b1b92aa3a89875ea95b29d62e7d550146ed253a625cf0e44"
   ],
-  "since": "2027-01-02T16:32:25.207Z",
+  "since": "2027-01-02T17:16:59.654Z",
   "pulled": [],
   "files": {
+    "1.0.18": {
+      "url": "https://github.com/OGdashboard/og-battlegrounds/releases/download/v1.0.18/OG-Battlegrounds-Setup.exe",
+      "sha256": "6124964c6a03ed903a83e2a1124092dda09aeac9cd61efcb24a33a64acb49a4a",
+      "size": 121933958
+    },
     "1.0.17": {
       "url": "https://github.com/OGdashboard/og-battlegrounds/releases/download/v1.0.17/OG-Battlegrounds-Setup.exe",
       "sha256": "cd888fae242840baa625ecfda0cfd30bdfd77e77663b68d8787df228f7907c49",
       "size": 121933866
-    },
-    "1.0.14": {
-      "url": "https://github.com/OGdashboard/og-battlegrounds/releases/download/v1.0.14/OG-Battlegrounds-Setup.exe",
-      "sha256": "efdef6177ca19292521c920de7450d448e7397dac05313a95d52464fb4b3cb8c",
-      "size": 121882897
     }
   },
   "door": "1.0.17"

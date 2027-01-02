@@ -14,10 +14,11 @@ test("heroes: every skin counts as its hero, older numbers and the Naga Queen to
   assert.deepEqual(table([{ hero: "TB_BaconShop_HERO_44", n: 1, sum: 1, first: 1 }, { hero: of("TB_BaconShop_HERO_44_SKIN_A"), n: 1, sum: 4, first: 0 }], pack), { [of("TB_BaconShop_HERO_44_SKIN_A")]: [2, 2.5, 0.5] });
 });
 test("heroes: junk is refused, and nothing extra gets through", () => { const r = lobby(end(3)); for (const x of [null, { ...r, id: "x" }, { ...r, in: 1 }, { ...r, in: 9 }, { ...r, h: r.h.slice(1) }, { ...r, h: r.h.map(() => r.h[0]) }, { ...r, h: ["<b>", ...r.h.slice(1)] }]) assert.equal(cleanLobby(x), null); assert.deepEqual(cleanLobby({ ...r, name: "Bob" }), r); });
-test("heroes: nothing is sent without a yes of its own, and each match once", async () => {
-  const box = new Lobbies(tmp()), sent = [], a = { box, url: "https://x/", fetch: async (_, o) => { sent.push(JSON.parse(o.body)); return { ok: true }; } }, r = lobby(end(3)); assert.ok(box.add(r)); assert.equal(box.add(r), false);
-  for (const pref of [{ heroes: null }, { heroes: false }, { share: true }]) await shareLobbies({ ...a, pref }); assert.equal(sent.length, 0);
-  await shareLobbies({ ...a, pref: { heroes: true } }); await shareLobbies({ ...a, pref: { heroes: true } }); assert.deepEqual(sent, [r]);
+test("heroes: sent from the moment the app has said so, never after a no, each match once and without its time", async () => {
+  const box = new Lobbies(tmp()), sent = [], a = { box, url: "https://x/", fetch: async (_, o) => { sent.push(JSON.parse(o.body)); return { ok: true }; } }, old = lobby(end(3)), r = lobby(end(3, { seed: 8 })); assert.ok(box.add(old, 100)); assert.ok(box.add(r, 300)); assert.equal(box.add(r), false);
+  for (const pref of [{}, { heroes: null }, { heroes: false, toldHeroes: 1 }]) await shareLobbies({ ...a, pref }); assert.equal(sent.length, 0);
+  for (let i = 0; i < 2; i++) await shareLobbies({ ...a, pref: { heroes: null, toldHeroes: 200 } }); assert.deepEqual(sent, [r]);
+  await shareLobbies({ ...a, pref: { heroes: true } }); assert.deepEqual(sent, [r, old]); assert.equal(new Lobbies(path.dirname(box.file)).list[0].at, 300);
 });
 test("heroes: counted once a day, signed, and a fault never wipes what is there", async () => {
   const k = newKeys(), files = {}, a = { url: "https://x/", pack, priv: k.priv, write: (n, d) => { files[path.basename(n)] = Buffer.from(d); } }, say = (games, l) => async () => ({ ok: true, json: async () => ({ games, days: 90, heroes: l }) });

@@ -100,7 +100,7 @@ await until("and says what it has", async () => /No shared games|Play a match|ga
 await bought.js("document.querySelector('#turns button:nth-child(4)').click()"); await until("a turn can be picked", async () => (await bought.js("document.querySelector('#turns button:nth-child(4)').getAttribute('aria-pressed')")) === "true", 10); picture("buys", await bought.shot());
 await bought.js("document.getElementById('spell').click()"); await until("spells have their own list", async () => (await bought.js("document.getElementById('spell').getAttribute('aria-pressed')")) === "true", 10);
 assert.equal(json("prefs.json").buys, null); assert.ok(json("prefs.json").told > 0); assert.equal(await home.js("document.getElementById('news').hidden"), false); ok("the app says that purchases are shared");
-await home.js("document.getElementById('off').click()"); await until("one click turns it off", () => json("prefs.json").buys === false, 10); await until("and the note is gone", () => home.js("document.getElementById('news').hidden && !document.getElementById('buysShare').checked"), 10);
+await home.js("document.getElementById('off').click()"); await until("one click turns it off", () => json("prefs.json").buys === false && json("prefs.json").heroes === false, 10); await until("and the note is gone", () => home.js("document.getElementById('news').hidden && !document.getElementById('buysShare').checked && !document.getElementById('heroes').checked"), 10);
 
 say("An update");
 publish(launch(note, "1.0.2", v2, { first: [mark("some other PC")] })); await sleep(25000); assert.ok(on("1.0.1")()); ok("a version meant for the owner's PC stays away from this one");

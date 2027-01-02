@@ -18,14 +18,12 @@ button{padding:11px 20px;font:700 16px "Segoe UI",system-ui,sans-serif;color:#1a
 :focus-visible{outline:3px solid #fff7e6;outline-offset:2px}footer{margin-top:auto;display:flex;justify-content:space-between;align-items:center;font-size:14px;color:#d9c3a0}
 [hidden]{display:none!important}
 #news{padding:14px 18px;border:2px solid #f6c470;border-radius:12px;display:flex;align-items:center;gap:14px}#news p{margin:0;flex:1}#news button{white-space:nowrap}#news[hidden]{display:none}
-#ask{padding:14px 18px;border:2px solid #f6c470;border-radius:12px}#ask[hidden],#results[hidden]{display:none}#ask p{margin:0 0 10px}#ask small{display:block;font-size:14px;color:#d9c3a0}#yes{padding:9px 18px;font-weight:700;color:#1a0f08;background:#ffce54;border:0;border-radius:8px;cursor:pointer}#ask .link{margin-left:16px}
 #ok{padding:9px 18px;font-weight:700;color:#1a0f08;background:#ffce54;border:0;border-radius:8px;cursor:pointer}
 </style></head><body>
 <header><img src="icon.png" alt=""><div><h1>OG Battlegrounds</h1><p id="v"></p></div></header>
 <div id="s" role="status"><p id="t">Starting…</p><button id="pick" hidden>Choose folder</button></div>
 <p id="how">Your odds show at the top of the screen. Point at them to see every opponent. You can close this window: the app keeps running next to the clock.</p>
-<div id="news" hidden><p>Your buys now help rank cards for everyone: cards, turns and your place, recent games too. No name.</p><button id="ok">OK</button><button class="link" id="off">Turn off</button></div>
-<div id="ask" hidden><p>Share hero results? It keeps the hero averages fresh for everyone.<small>The 8 heroes and their places. No names.</small></p><button id="yes">Share</button><button class="link" id="no">No thanks</button></div>
+<div id="news" hidden><p id="what"></p><button id="ok">OK</button><button class="link" id="off">Turn off</button></div>
 <div class="go"><button id="comps">Comps</button><button id="buys">Best time to buy</button><button id="builds">Winning builds</button><button id="games">Game log</button></div>
 <div>
 <label><input type="checkbox" id="strip"><span>Show odds</span></label>
@@ -35,7 +33,7 @@ button{padding:11px 20px;font:700 16px "Segoe UI",system-ui,sans-serif;color:#1a
 <label><input type="checkbox" id="reports"><span>Send anonymous error counts<small>Helps us pull back a bad update fast. No names, no cards.</small></span></label>
 <label><input type="checkbox" id="share"><span>Share my winning builds<small>Your hero, boards and place, so every player gets better builds. No name.</small></span></label>
 <label><input type="checkbox" id="buysShare"><span>Share what I buy<small>Cards, turns and your place, won or lost, for Best time to buy. No name.</small></span></label>
-<label id="results" hidden><input type="checkbox" id="heroes"><span>Share hero results<small>The 8 heroes and their places in each match. No names.</small></span></label>
+<label><input type="checkbox" id="heroes"><span>Share hero results<small>The 8 heroes and their places in each match. No names.</small></span></label>
 <label id="where" hidden><span>Show odds on</span><select id="screen"></select></label>
 </div>
 <footer><button class="link" id="site">ogdashboard.com</button><span>Not made or endorsed by Blizzard</span></footer>

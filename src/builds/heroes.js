@@ -39,11 +39,11 @@ export function cleanLobby(r) {
   return { v: 1, id: r.id, build: r.build, h: [...r.h], in: r.in };
 }
 
-/** This PC's own matches waiting to be shared. They are only sent after a yes (share.js). */
+/** This PC's own matches waiting to be shared (share.js), each with the time it was played, which stays here. */
 export class Lobbies {
-  constructor(dir) { this.file = path.join(dir, "lobbies.json"); const f = readJson(this.file); this.list = (Array.isArray(f.list) ? f.list : []).map(cleanLobby).filter(Boolean); this.sent = Array.isArray(f.sent) ? f.sent : []; }
+  constructor(dir) { this.file = path.join(dir, "lobbies.json"); const f = readJson(this.file); this.list = (Array.isArray(f.list) ? f.list : []).map((r) => { const l = cleanLobby(r); return l && { ...l, at: Number(r.at) || 0 }; }).filter(Boolean); this.sent = Array.isArray(f.sent) ? f.sent : []; }
   save() { writeJson(this.file, { list: this.list, sent: this.sent }); }
-  add(r) { if (!r || this.list.some((x) => x.id === r.id)) return false; this.list = [r, ...this.list].slice(0, MAX); this.save(); return true; }
+  add(r, at = Date.now()) { if (!r || this.list.some((x) => x.id === r.id)) return false; this.list = [{ ...r, at }, ...this.list].slice(0, MAX); this.save(); return true; }
 }
 
 /** Everyone's averages, signed, new once a day: { hero: [games, average place, share of first places] }. */

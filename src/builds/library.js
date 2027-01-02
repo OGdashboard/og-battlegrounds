@@ -64,7 +64,7 @@ export class Library {
       const file = path.join(logs, d, n), key = `${d}/${n}`; let st;
       try { st = fs.statSync(file); } catch { continue; }
       if (this.read[key] === st.size || Date.now() - st.mtimeMs < HOUR / 6) continue; // read before, or still being written
-      try { const got = await readRuns(file, spec, busy); for (const r of got.runs) if (this.add(r)) found++; for (const g of got.games) if (this.games.add(g, g.at ?? st.mtimeMs)) found++; for (const l of got.lobbies) if (this.lobbies.add(l)) found++; this.read[key] = st.size; } catch { /* the next start tries again */ }
+      try { const got = await readRuns(file, spec, busy); for (const r of got.runs) if (this.add(r)) found++; for (const g of got.games) if (this.games.add(g, g.at ?? st.mtimeMs)) found++; for (const [l, at] of got.lobbies) if (this.lobbies.add(l, at ?? st.mtimeMs)) found++; this.read[key] = st.size; } catch { /* the next start tries again */ }
     }
     for (const k of Object.keys(this.read)) if (!dirs.includes(k.split("/")[0])) delete this.read[k];
     this.save();
@@ -74,7 +74,7 @@ export class Library {
 
 export async function readRuns(file, spec, busy = () => false) {
   let now = "";
-  const runs = [], games = [], lobbies = [], when = clock(file), guard = new LogGuard(spec, { run: (r) => r && runs.push(r), game: (g) => g && games.push({ ...g, at: when(now) }), lobby: (l) => l && lobbies.push(l) }), buf = Buffer.allocUnsafe(1 << 18), dec = new TextDecoder(), fd = fs.openSync(file, "r");
+  const runs = [], games = [], lobbies = [], when = clock(file), guard = new LogGuard(spec, { run: (r) => r && runs.push(r), game: (g) => g && games.push({ ...g, at: when(now) }), lobby: (l) => l && lobbies.push([l, when(now)]) }), buf = Buffer.allocUnsafe(1 << 18), dec = new TextDecoder(), fd = fs.openSync(file, "r");
   try {
     for (let pos = 0, rest = "", n; (n = fs.readSync(fd, buf, 0, buf.length, pos)) > 0; ) {
       pos += n;

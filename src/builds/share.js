@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
 import { counts } from "./buys.js";
+import { cleanLobby } from "./heroes.js";
 
-/** Sends the heroes and places of your matches, only after you said yes to that. Eight heroes in order: no names, no boards, not which one was yours. */
+/** Sends the heroes and places of your matches. On unless turned off, and never before the app has said so on screen: until you answer, only matches from then on. Eight heroes in order: no names, no boards, not which one was yours. */
 export async function shareLobbies({ pref, box, url, fetch: f = fetch }) {
-  if (pref.heroes !== true || !url) return 0;
+  const since = pref.heroes === true ? 0 : pref.heroes === false ? null : pref.toldHeroes ?? null;
+  if (since === null || !url) return 0;
   let n = 0, done = 0;
-  for (const l of box.list.filter((r) => !box.sent.includes(r.id)).slice(0, 40)) try {
-    const r = await f(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(l), signal: AbortSignal.timeout(15000) });
+  for (const l of box.list.filter((r) => (r.at ?? 0) >= since && !box.sent.includes(r.id)).slice(0, 40)) try {
+    const r = await f(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cleanLobby(l)), signal: AbortSignal.timeout(15000) });
     if (!r.ok && r.status !== 400 && r.status !== 413) break; // busy or down: next hour
     box.sent = [...box.sent, l.id].slice(-1000); done++; if (r.ok) n++;
   } catch { break; }

@@ -27,6 +27,7 @@ const locked = { contextIsolation: true, sandbox: true, nodeIntegration: false }
 export async function open({ cfg, dir, files, version, boot, keep, end }) {
   const pref = { install: randomUUID(), reports: false, share: null, buys: null, heroes: null, follow: null, strip: true, side: true, peek: true, ...readJson(files.pref) }, save = () => writeJson(files.pref, pref);
   if (pref.tries?.to === version) delete pref.tries; // the update worked
+  if (pref.heroes === null && pref.buys === false) pref.heroes = false; // who shares no buys shares no hero results either
   save();
   // Old installers. The one that just started us may still be closing, and Windows then won't let go of it: the next start gets it.
   try { for (const f of fs.readdirSync(dir)) if (/^setup-.*\.exe(\.tmp)?$/.test(f)) try { fs.rmSync(path.join(dir, f), { force: true }); } catch { /* in use */ } } catch { /* unreadable */ }
@@ -187,7 +188,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
     home.webContents.on("will-navigate", (e) => e.preventDefault());
     home.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     home.once("ready-to-show", () => home.show());
-    home.webContents.on("did-finish-load", () => { tell(); if (pref.buys === null && !pref.told) { pref.told = Date.now(); save(); } }); // sharing buys starts once this window has said so
+    home.webContents.on("did-finish-load", () => { tell(); if (pref.buys === null && !pref.told) { pref.told = Date.now(); save(); } if (pref.heroes === null && !pref.toldHeroes) { pref.toldHeroes = Date.now(); save(); } }); // sharing starts once this window has said so
     home.on("closed", () => { home = null; });
     home.loadFile(path.join(here, "ui/home.html"));
   };
@@ -203,7 +204,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   const tell = () => {
     const [tone, text, action] = say(), all = screen.getAllDisplays();
     tray?.setToolTip(`OG Battlegrounds: ${text}`.slice(0, 120));
-    if (home) home.webContents.send("state", { version, build: core.store.pack.build, tone, text, action, strip: pref.strip, side: pref.side, peek: pref.peek, reports: pref.reports, share: pref.share === true, buysShare: pref.buys !== false, news: pref.buys === null, heroes: pref.heroes === true, results: core.lib.heroes.seq > 0, ask: pref.heroes === null && pref.buys !== null && core.lib.heroes.seq > 0 /* asked only once our site counts them */, start: autostart(), screens: all.length > 1 ? all.map((d, i) => ({ id: d.id, name: `Screen ${i + 1}${d.id === screen.getPrimaryDisplay().id ? " (main)" : ""}` })) : [], screen: all.some((d) => d.id === pref.screen) ? pref.screen : screen.getPrimaryDisplay().id });
+    if (home) home.webContents.send("state", { version, build: core.store.pack.build, tone, text, action, strip: pref.strip, side: pref.side, peek: pref.peek, reports: pref.reports, share: pref.share === true, buysShare: pref.buys !== false, news: pref.buys === null ? "all" : pref.heroes === null ? "heroes" : null, heroes: pref.heroes !== false, start: autostart(), screens: all.length > 1 ? all.map((d, i) => ({ id: d.id, name: `Screen ${i + 1}${d.id === screen.getPrimaryDisplay().id ? " (main)" : ""}` })) : [], screen: all.some((d) => d.id === pref.screen) ? pref.screen : screen.getPrimaryDisplay().id });
   };
   const DO = {
     strip: (v) => { pref.strip = v === true; save(); show(core.view); menu(); },
@@ -212,6 +213,8 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
     reports: (v) => { pref.reports = v === true; save(); if (pref.reports) count(); },
     share: (v) => { pref.share = v === true; save(); builds(); if (pref.share) give(); },
     buysShare: (v) => { pref.buys = v === true; save(); if (pref.buys) give(); },
+    /** The note about sharing was answered. A choice made before stays as it is. */
+    news: (v) => { if (pref.buys === null) pref.buys = v === true; if (pref.heroes === null) pref.heroes = v === true; save(); if (v === true) give(); },
     heroes: (v) => { pref.heroes = v === true; save(); if (pref.heroes) give(); },
     buys: openBuys,
     buysWho: (v) => { ask.who = v === "mine" ? "mine" : "all"; buys(); },
@@ -286,6 +289,6 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   core.start(cfg.seconds.again * 1000);
   await setup();
   // Started by a person: show that it works. Started by Windows, an update or a repair: stay quiet, unless there is something they have to know first.
-  if (!pref.met || (pref.buys === null && !pref.told) || !process.argv.some((a) => a === "--hidden" || a === "--updated")) openHome();
+  if (!pref.met || (pref.buys === null && !pref.told) || (pref.heroes === null && !pref.toldHeroes) || !process.argv.some((a) => a === "--hidden" || a === "--updated")) openHome();
   pref.met = true; save();
 }

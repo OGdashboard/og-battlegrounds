@@ -40,6 +40,10 @@ jobs:
         run: node src/ops/run.js builds
         continue-on-error: true
         env: { SIGNING_KEY: "${{ secrets.SIGNING_KEY }}" }
+      - name: Hero averages, once a day
+        run: node src/ops/run.js heroes
+        continue-on-error: true
+        env: { SIGNING_KEY: "${{ secrets.SIGNING_KEY }}" }
       - id: beat
         name: Daily heartbeat, and keep GitHub from pausing the schedule
         run: |

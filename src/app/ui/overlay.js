@@ -32,18 +32,31 @@ const preview = () => {
   $("#e .bd").replaceWith(Minion.board(r.seen?.board ?? []));
 };
 og.onMouse((p) => { const b = $("#b").getBoundingClientRect(), on = !!p && !$("#b").hidden && p.x >= b.left && p.x <= b.right && p.y <= b.bottom; if (on !== over) { over = on; list(); } });
+/** The heroes on offer, in the order they stand on screen. */
+const choice = (l) => {
+  $("#c").hidden = !l.length;
+  $("#c").replaceChildren(...l.map((x) => {
+    const d = document.createElement("div"), add = (tag, t) => { const e = document.createElement(tag); e.textContent = t; d.append(e); };
+    d.className = x.locked ? "off" : x.best ? "best" : "";
+    add("b", x.name); if (x.avg) { add("i", x.avg); add("small", `${x.n.toLocaleString("en-US")} games`); }
+    if (x.own) add("small", `You: ${x.own.avg.toFixed(1)} in ${x.own.n} ${x.own.n === 1 ? "game" : "games"}`);
+    if (x.tip) add("p", x.tip);
+    return d;
+  }));
+};
 const STAGE = { next: "Next fight", start: "This fight", live: "Live" };
 og.onView((v) => {
   const o = v.odds, w = o && o.text;
   $("#o").hidden = $("#k").hidden = $("#d").hidden = !o;
+  const pick = v.heroes ?? []; choice(pick);
   const next = (v.foes ?? []).find((r) => r.next && !r.out);
-  put("#s", o && STAGE[o.stage] + (o.stage === "next" && next ? ` · ${next.name} · Tavern ${next.tier} · ${next.life} health` : ""));
+  put("#s", pick.length ? (pick.some((x) => x.avg) ? "Average place" : "Pick a hero") : o && STAGE[o.stage] + (o.stage === "next" && next ? ` · ${next.name} · Tavern ${next.tier} · ${next.life} health` : ""));
   put("#p", v.plan); put("#g", v.tip);
   // The turn a hero gets its big thing: said on that turn and the one before.
   const soon = next && o?.stage === "next" ? (next.grows ?? []).find((t) => t === v.turn || t === v.turn + 1) : null;
   put("#h", soon ? `${next.name} gets stronger ${soon === v.turn ? "this turn" : "next turn"}` : null);
   foes = v.foes ?? []; now = v.turn ?? 0; peek = v.peek === true && v.phase === "tavern"; point = v.point ?? null; list();
-  $("#b").hidden = !o && !v.notice && !v.plan && !v.tip && $("#e").hidden;
+  $("#b").hidden = !o && !v.notice && !v.plan && !v.tip && !pick.length && $("#e").hidden;
   if (o) {
     put("#o .w", "Win " + w.win); put("#o .t", "Tie " + w.tie); put("#o .l", "Lose " + w.lose);
     put("#d .m", w.mine && `Power ${w.mine} vs ${w.foes}`); put("#d .w", w.dealt && `Deal ${w.dealt}`); put("#d .l", w.taken && `Take ${w.taken}`);

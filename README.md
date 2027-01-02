@@ -15,6 +15,7 @@ A free, self-updating Hearthstone Battlegrounds helper by Original Gamers LLC. I
 ## What the player sees
 | When | What | Based on |
 |---|---|---|
+| Choosing a hero | A tip for each hero, your own average, and everyone's average place once there are 20 shared games | The website's hero tips; matches players shared |
 | Shopping | "Next fight" forecast | Your board now, against their last seen board grown for the turns since, mixed with real boards of that turn |
 | A few seconds before the first swing | "This fight" odds | Both real boards |
 | After every swing | "Live" odds | What is on screen. The log already holds the result by then; the app never reads it early, and a test proves it |
@@ -52,9 +53,9 @@ The tier list (`guides/comps.json`) comes with the card data, so a new list reac
 
 | Question | Answer |
 |---|---|
-| Where does a tier come from? | Our own sum, nobody's opinion: 75% where those boards finish, 25% how easy the comp is to start with today's cards |
-| Why D? | Weak, or no games to judge it by yet |
-| Whose finish data? | Firestone's public averages, credited in the window |
+| Where does a tier come from? | Our own sum, nobody's opinion: 75% where that type finishes this season, 25% how easy the comp is to start with today's cards |
+| Why D? | Weak, or no results to judge it by yet |
+| Whose results? | [hsbg.cards](https://hsbg.cards) (HS BG Cards), 11,062 season 15 matches, credited in the window. Its terms welcome community projects. Firestone's are not used: its author has said no to that (Zero-to-Heroes/firestone, issue 1969) |
 | And your own? | The window shows your average with each comp, from your game log |
 | When does it say Commit? | When every card that opens the comp is on your board or in your hand |
 | And after a patch? | A card that left the tavern drops out by itself. Ratings don't change by themselves: update `guides/comps.json`, with its `at` and `build` |
@@ -77,6 +78,15 @@ GitHub's timer (`schedule`) can be hours late on a new repository, or stay silen
 
 ## Game log
 Every match, won or lost, goes in `games.json` on the player's PC: place, hero, final board, fights won, lost and tied, and every opponent's hero and board from the last time you fought them (no names). During a match its window shows those boards live. Games less than three hours apart are one session. Matches still in Hearthstone's own logs are added too. The log itself is never sent anywhere.
+
+## Hero strategy
+The side panel shows the website's strategy for your hero: this turn's step, how to use the power, and the three best cards you can find now ("Buy" means Bob has it). Before turns 6 and 9 it names the best Timewarps. `guides/heroes.json` comes with the card data. After the website's hero guides change: `node src/ops/site-guides.js <site folder>`. A hero whose power a patch changed shows nothing until its guide is written again.
+
+## Hero averages
+One match gives a place for all eight heroes. Players who say yes send those eight heroes in order: no names, no boards, not which hero was theirs (`src/builds/heroes.js`). The website adds up the last 90 days, the hourly job checks that once a day and publishes it signed as `live/site/heroes.json`. Until the website counts them, the app neither asks nor shows an average.
+
+## When something goes wrong in a match
+One bad log line costs that line. An error in the running app is written to `boot.json` and the match goes on; the app starts again only when errors won't stop (20 in a minute). Crashes of the graphics process are survived, and after three the next start draws without the graphics card. Other Hearthstone modes are left alone. `test/steady.test.js` holds all of these.
 
 ## Trust
 An effect counts as confirmed only after it matched at least 3 moments in recorded real fights, with no contradiction. Until then the fight says "Estimate" and names the card. More recorded games (`replays/`) mean fewer estimates.

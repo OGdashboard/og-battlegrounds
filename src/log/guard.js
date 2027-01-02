@@ -4,6 +4,7 @@
  */
 import { FightWatcher } from "./fights.js";
 import { LiveWatcher } from "./live.js";
+import { lobby } from "../builds/heroes.js";
 import { Recorder } from "../builds/run.js";
 
 export const UPDATING = "Updating for the new patch";
@@ -28,7 +29,7 @@ export class LogGuard {
     this.shownRe = new RegExp(spec.shown);
     // A new match while the last one never ended: Hearthstone was closed or lost its connection.
     const rec = (this.rec = new Recorder());
-    const v = new LiveWatcher(spec, { phase: pass("phase"), game: () => { this.cutOff(); rec.reset(); }, play: (x) => rec.play(x.card, x.turn), buy: (x) => rec.buy(x.card, x.turn), foes: pass("foes"), shop: pass("shop"), shopping: pass("shopping"), over: (end) => { const r = rec.done(about(end)); if (this.features.live) { on.game?.(rec.game(about(end))); on.run?.(r); } rec.reset(); },
+    const v = new LiveWatcher(spec, { phase: pass("phase"), game: () => { this.cutOff(); rec.reset(); }, play: (x) => rec.play(x.card, x.turn), buy: (x) => rec.buy(x.card, x.turn), foes: pass("foes"), offer: (l) => { if (this.features.live) on.offer?.(l, this.w.parser.gameType); }, shop: pass("shop"), shopping: pass("shopping"), over: (end) => { const r = rec.done(about(end)); if (this.features.live) { on.game?.(rec.game(about(end))); on.run?.(r); on.lobby?.(lobby(about(end))); } rec.reset(); },
       start: (f) => { rec.fight(about(f)); this.liveStarts = (this.liveStarts ?? 0) + 1; pass("start")(f); }, live: pass("live"), tavern: pass("tavern"), stats: pass("stats") });
     // Players are only introduced by name in the other stream. Without this, nothing written about the player (Gold, spells, Blood Gems) could be read.
     v.parser.alias = (name) => this.w.parser.names.get(name);

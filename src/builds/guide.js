@@ -5,16 +5,15 @@ export const TIERS = ["S", "A", "B", "C", "D"];
 const FROM = [["S", 3.1], ["A", 2.6], ["B", 1.6], ["C", 1]], top = (x) => Math.min(4, Math.max(0, x));
 
 /**
- * Our own rating, 0 to 4. 75%: where boards like this finish (average 3.2 or better is full marks, 3.9 none), held closer to the middle when there are few games.
- * 25%: how easy it is to get going, from today's cards: fewer cards, from lower tavern tiers, with a stand-in. Nobody's opinion is in it.
+ * Our own rating, 0 to 4. 75%: where the type finishes this season (`rank`, 1 = best of ten). 25%: how easy it is to get going, from today's cards:
+ * fewer cards, from lower tavern tiers, with a stand-in. Nobody's opinion is in it, and no other app's tier list.
  */
 export function score(c, pack) {
-  const n = c.games ?? 0, place = c.place && n ? (n * c.place + 5000 * 3.5) / (n + 5000) : null;
   const work = c.commit.reduce((t, s) => t + Math.min(...s.map((id) => pack.cards[id].tier)) / Math.sqrt(s.length), 0);
-  return 0.75 * (place ? top(((3.9 - place) / 0.7) * 4) : 0) + 0.25 * top((18 - work) / 3);
+  return 0.75 * (c.rank ? top(4 - ((c.rank - 1) * 4) / 9) : 0) + 0.25 * top((18 - work) / 3);
 }
-/** Without games behind it a comp stays at D, however easy it looks. */
-export const tierOf = (c, pack) => { const s = score(c, pack); return (c.place && FROM.find(([, n]) => s >= n)?.[0]) || "D"; };
+/** Without results behind it a comp stays at D, however easy it looks. */
+export const tierOf = (c, pack) => { const s = score(c, pack); return (c.rank && FROM.find(([, n]) => s >= n)?.[0]) || "D"; };
 
 /** The tribe a comp is known by. */
 const typeOf = (c) => c.tribes[0] ?? "Mixed";
@@ -26,7 +25,7 @@ export const newest = (...l) => l.filter((g) => g?.kind === "comps" && Array.isA
 export function guide(g, pack) {
   const live = (l) => (Array.isArray(l) ? l : []).filter((id) => pack.cards[id]?.pool && pack.cards[id].type === "minion");
   return (g?.comps ?? []).filter((c) => typeof c?.id === "string" && typeof c.name === "string" && Array.isArray(c.commit) && c.commit.length).map((c) => ({
-    id: c.id, name: c.name, tribes: c.tribes ?? [], how: c.how ?? "", place: c.place ?? null, top4: c.top4 ?? null, games: c.games ?? 0,
+    id: c.id, name: c.name, tribes: c.tribes ?? [], how: c.how ?? "", rank: c.rank ?? null, on: c.on ?? {},
     commit: c.commit.map(live), core: live(c.core), add: live(c.add), start: live(c.start),
   })).filter((c) => c.commit.every((s) => s.length) && c.tribes.every((t) => pack.tribes.includes(t))).map((c) => ({ ...c, tier: tierOf(c, pack), score: score(c, pack) })).sort((a, b) => b.score - a.score);
 }
@@ -74,9 +73,9 @@ export function record(list, games, pack) {
 
 /** The list as the Comps window shows it. */
 export function presentGuide(list, g, pack, found = [], yours = {}) {
-  const at = Object.fromEntries(found.map((d) => [d.id, d])), card = (id) => ({ id, name: pack.cards[id].name, tier: pack.cards[id].tier });
+  const at = Object.fromEntries(found.map((d) => [d.id, d])), card = (id) => ({ id, name: pack.cards[id].name, tier: pack.cards[id].tier }), of = (c) => (id) => ({ ...card(id), on: c.on[id] ?? null });
   return {
-    at: g?.at ?? null, go: best(found).map((d) => d.id), old: !!g && +pack.build > +g.build,
-    comps: list.map((c) => { const d = at[c.id]; return { id: c.id, name: c.name, type: c.tribes.join(" and ") || "Mixed", tier: c.tier, how: c.how, place: c.place, top4: c.top4, you: yours[c.id] ?? null, start: c.start.map(card), commit: c.commit.map((s) => s.map(card)), core: c.core.map(card), add: c.add.map(card), now: d ? { have: d.have, of: d.of, ready: d.ready, out: d.out, fits: d.sign && !d.out, step: step(d, pack) } : null }; }),
+    at: g?.at ?? null, source: g?.source ?? null, go: best(found).map((d) => d.id), old: !!g && +pack.build > +g.build,
+    comps: list.map((c) => { const d = at[c.id]; return { id: c.id, name: c.name, type: c.tribes.join(" and ") || "Mixed", tier: c.tier, how: c.how, rank: c.rank, you: yours[c.id] ?? null, start: c.start.map(card), commit: c.commit.map((s) => s.map(of(c))), core: c.core.map(of(c)), add: c.add.map(card), now: d ? { have: d.have, of: d.of, ready: d.ready, out: d.out, fits: d.sign && !d.out, step: step(d, pack) } : null }; }),
   };
 }

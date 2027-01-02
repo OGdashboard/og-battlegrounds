@@ -1,8 +1,9 @@
-/** Command line for the workflows: node src/ops/run.js <watch|shepherd|launch|everyone|download|builds|heartbeat|behind|check-live|budget|gate|check-patch|brief> */
+/** Command line for the workflows: node src/ops/run.js <watch|shepherd|launch|everyone|download|builds|heroes|heartbeat|behind|check-live|budget|gate|check-patch|brief> */
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { at, fights, json, livePack, put } from "./files.js";
 import { collect, collectBuys } from "./builds.js";
+import { heroes } from "./heroes.js";
 import { watch } from "./watch.js";
 import { notifier } from "./notify.js";
 import { allowance, allowed, brief, charge } from "./budget.js";
@@ -15,7 +16,7 @@ import { selfTest } from "../update/packs.js";
 const ops = json("ops.json"), [cmd, ...arg] = process.argv.slice(2);
 const out = (k, v) => { console.log(`${k}: ${v}`); if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${String(v).replace(/\n/g, " ")}\n`); };
 const notify = process.env.GH_TOKEN ? notifier(ops.owner) : async (m) => console.log("MAIL", m);
-const extras = { overrides: json("effects/overrides.json"), guides: [...json("guides/turns.json"), json("guides/comps.json")] };
+const extras = { overrides: json("effects/overrides.json"), guides: [...json("guides/turns.json"), json("guides/comps.json"), json("guides/heroes.json")] };
 const setNote = (n) => { put("live/release.json", n); put("live/site/release.json", seal("release", n, need("SIGNING_KEY"))); };
 const need = (k) => { if (!process.env[k]) throw new Error(`${k} is not set`); return process.env[k]; };
 
@@ -53,6 +54,10 @@ if (cmd === "watch") {
   put("live/builds.json", r.state); out("did", r.did);
   const b = await collectBuys({ url: ops.buysUrl, pack: livePack(), state: json("live/buys.json", {}), priv: need("SIGNING_KEY"), write: put, drop: (p) => fs.rmSync(at(p), { force: true }) });
   put("live/buys.json", b.state); out("buys", b.did); out("published", !!(r.published || b.published));
+} else if (cmd === "heroes") {
+  const r = await heroes({ url: ops.heroesUrl, pack: livePack(), state: json("live/heroes.json", {}), priv: need("SIGNING_KEY"), write: put });
+  if (r.published) put("live/heroes.json", r.state);
+  out("did", r.did); out("published", !!r.published);
 } else if (cmd === "heartbeat") {
   // One small public note a day. The website mails you if it ever stops changing.
   const age = (Date.now() - Date.parse(json("live/site/status.json", {}).alive)) / 3600e3, due = !(age < 23);

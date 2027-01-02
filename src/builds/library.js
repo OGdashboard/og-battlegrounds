@@ -8,6 +8,7 @@ import { open, sha } from "../pack/format.js";
 import { cleanTable, tally } from "./buys.js";
 import { group, lookup } from "./comps.js";
 import { Games } from "./games.js";
+import { HeroStats, Lobbies } from "./heroes.js";
 import { cleanRun } from "./run.js";
 
 const MAX = 300, HOUR = 3600e3;
@@ -16,12 +17,12 @@ export class Library {
   constructor({ dir, base, keys, seed = [], fetch: f = fetch }) {
     Object.assign(this, { base, keys, fetch: f, file: path.join(dir, "wins.json"), cache: path.join(dir, "builds.json"), buysCache: path.join(dir, "buys.json") });
     const own = readJson(this.file); this.mine = (own.runs ?? []).map((r) => cleanRun(r)).filter(Boolean); this.sent = own.sent ?? [];
-    // Logs read before purchases were kept are read once more.
-    this.read = own.v === 4 ? own.read ?? {} : {}; this.games = new Games(dir);
+    // Logs read before the places of everyone were kept are read once more.
+    this.read = own.v === 5 ? own.read ?? {} : {}; this.games = new Games(dir); this.lobbies = new Lobbies(dir); this.heroes = new HeroStats({ dir, base, keys, fetch: f });
     const c = readJson(this.cache); this.seq = c.seq ?? 0; this.shared = (c.runs ?? seed).map((r) => cleanRun(r)).filter(Boolean);
     const t = readJson(this.buysCache); this.buysSeq = t.seq ?? 0; this.buysAll = cleanTable(t.table); this.buysSent = own.buysSent ?? [];
   }
-  save() { writeJson(this.file, { v: 4, runs: this.mine, sent: this.sent, buysSent: this.buysSent, read: this.read }); }
+  save() { writeJson(this.file, { v: 5, runs: this.mine, sent: this.sent, buysSent: this.buysSent, read: this.read }); }
   add(run) { if (!run || this.mine.some((r) => r.id === run.id)) return false; this.mine = [run, ...this.mine].slice(0, MAX); this.memo = null; this.save(); return true; }
   /** The builds, from everyone's wins or only your own. Your matches are never counted twice. */
   comps(pack, who = "all") {
@@ -47,6 +48,7 @@ export class Library {
     let got = false;
     try { const x = await this.fresh("builds", this.seq); if (x) { this.shared = x.data.map((r) => cleanRun(r)).filter(Boolean); this.seq = x.seq; this.memo = null; writeJson(this.cache, { seq: x.seq, runs: this.shared }); got = true; } } catch { /* next time */ }
     try { const x = await this.fresh("buys", this.buysSeq), t = x && cleanTable(x.data); if (t) { this.buysAll = t; this.buysSeq = x.seq; writeJson(this.buysCache, { seq: x.seq, table: t }); got = true; } } catch { /* next time */ }
+    if (await this.heroes.check()) got = true;
     return got;
   }
   /** Matches Hearthstone already logged on this PC, read once in small bites so nothing stutters. */
@@ -62,7 +64,7 @@ export class Library {
       const file = path.join(logs, d, n), key = `${d}/${n}`; let st;
       try { st = fs.statSync(file); } catch { continue; }
       if (this.read[key] === st.size || Date.now() - st.mtimeMs < HOUR / 6) continue; // read before, or still being written
-      try { const got = await readRuns(file, spec, busy); for (const r of got.runs) if (this.add(r)) found++; for (const g of got.games) if (this.games.add(g, g.at ?? st.mtimeMs)) found++; this.read[key] = st.size; } catch { /* the next start tries again */ }
+      try { const got = await readRuns(file, spec, busy); for (const r of got.runs) if (this.add(r)) found++; for (const g of got.games) if (this.games.add(g, g.at ?? st.mtimeMs)) found++; for (const l of got.lobbies) if (this.lobbies.add(l)) found++; this.read[key] = st.size; } catch { /* the next start tries again */ }
     }
     for (const k of Object.keys(this.read)) if (!dirs.includes(k.split("/")[0])) delete this.read[k];
     this.save();
@@ -72,7 +74,7 @@ export class Library {
 
 export async function readRuns(file, spec, busy = () => false) {
   let now = "";
-  const runs = [], games = [], when = clock(file), guard = new LogGuard(spec, { run: (r) => r && runs.push(r), game: (g) => g && games.push({ ...g, at: when(now) }) }), buf = Buffer.allocUnsafe(1 << 18), dec = new TextDecoder(), fd = fs.openSync(file, "r");
+  const runs = [], games = [], lobbies = [], when = clock(file), guard = new LogGuard(spec, { run: (r) => r && runs.push(r), game: (g) => g && games.push({ ...g, at: when(now) }), lobby: (l) => l && lobbies.push(l) }), buf = Buffer.allocUnsafe(1 << 18), dec = new TextDecoder(), fd = fs.openSync(file, "r");
   try {
     for (let pos = 0, rest = "", n; (n = fs.readSync(fd, buf, 0, buf.length, pos)) > 0; ) {
       pos += n;
@@ -82,7 +84,7 @@ export async function readRuns(file, spec, busy = () => false) {
     }
     guard.cutOff();
   } finally { fs.closeSync(fd); }
-  return { runs, games };
+  return { runs, games, lobbies };
 }
 
 /** Log lines carry the time but no date; the folder's name has the date the session began. Past midnight the clock starts over. */

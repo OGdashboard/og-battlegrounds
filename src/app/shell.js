@@ -12,7 +12,7 @@ import { present, presentBuys } from "../builds/view.js";
 import { lookup } from "../builds/comps.js";
 import { presentGuide, record } from "../builds/guide.js";
 import { sessions } from "../builds/games.js";
-import { share, shareBuys } from "../builds/share.js";
+import { share, shareBuys, shareLobbies } from "../builds/share.js";
 import { report } from "./health.js";
 import { appUpdate, hand, skips, tried } from "./updater.js";
 import { spot } from "./spot.js";
@@ -21,16 +21,17 @@ const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here
 const TALL = 860; // room for every opponent and their last board under the odds
 const seed = () => { try { return JSON.parse(fs.readFileSync(path.join(root, "builds/seed.json"), "utf8")); } catch { return []; } };
 const comps = () => { try { return JSON.parse(fs.readFileSync(path.join(root, "guides/comps.json"), "utf8")); } catch { return null; } };
+const strategies = () => { try { return JSON.parse(fs.readFileSync(path.join(root, "guides/heroes.json"), "utf8")); } catch { return null; } };
 const locked = { contextIsolation: true, sandbox: true, nodeIntegration: false };
 
 export async function open({ cfg, dir, files, version, boot, keep, end }) {
-  const pref = { install: randomUUID(), reports: false, share: null, buys: null, follow: null, strip: true, side: true, peek: true, ...readJson(files.pref) }, save = () => writeJson(files.pref, pref);
+  const pref = { install: randomUUID(), reports: false, share: null, buys: null, heroes: null, follow: null, strip: true, side: true, peek: true, ...readJson(files.pref) }, save = () => writeJson(files.pref, pref);
   if (pref.tries?.to === version) delete pref.tries; // the update worked
   save();
   // Old installers. The one that just started us may still be closing, and Windows then won't let go of it: the next start gets it.
   try { for (const f of fs.readdirSync(dir)) if (/^setup-.*\.exe(\.tmp)?$/.test(f)) try { fs.rmSync(path.join(dir, f), { force: true }); } catch { /* in use */ } } catch { /* unreadable */ }
 
-  const core = new Core({ logs: process.env.OGBG_LOGS ?? null, dir: path.join(dir, "data"), base: cfg.base, keys: cfg.keys, alive: isRunning, follow: pref.follow, seed: seed(), comps: comps(), bundled: () => JSON.parse(gunzipSync(fs.readFileSync(path.join(root, "build/bundled.json.gz")))) });
+  const core = new Core({ logs: process.env.OGBG_LOGS ?? null, dir: path.join(dir, "data"), base: cfg.base, keys: cfg.keys, alive: isRunning, follow: pref.follow, seed: seed(), comps: comps(), heroes: strategies(), bundled: () => JSON.parse(gunzipSync(fs.readFileSync(path.join(root, "build/bundled.json.gz")))) });
 
   // ---- the strip: always on top, never takes a click or the keyboard
   const strip = new BrowserWindow({ width: 640, height: TALL, frame: false, transparent: true, resizable: false, movable: false, focusable: false, skipTaskbar: true, show: false, title: "OG Battlegrounds odds", webPreferences: { ...locked, preload: path.join(here, "preload.cjs") } });
@@ -43,7 +44,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   const show = (v) => {
     if (strip.isDestroyed()) return; // the app is closing
     strip.webContents.send("view", { ...v, peek: pref.peek, point });
-    const on = !!point || pref.strip && !!(v.odds || v.notice || v.plan || (pref.peek && v.phase === "tavern" && v.foes.some((f) => f.next && !f.out && f.seen?.board.length)));
+    const on = !!point || pref.strip && !!(v.odds || v.notice || v.plan || v.heroes?.length || (pref.peek && v.phase === "tavern" && v.foes.some((f) => f.next && !f.out && f.seen?.board.length)));
     if (on && !strip.isVisible()) { place(); strip.showInactive(); strip.moveTop(); } else if (!on && strip.isVisible()) strip.hide();
   };
   // The strip lets every click through to the game, so it can't feel the mouse itself. It is told where the mouse is.
@@ -65,9 +66,9 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   strip.loadFile(path.join(here, "ui/overlay.html"));
 
   // ---- the side panel: turn, totals, hero and session, at the right edge. Clicks go through to the game, except on its one button
-  const side = new BrowserWindow({ width: 268, height: 720, frame: false, transparent: true, resizable: false, movable: false, focusable: false, skipTaskbar: true, show: false, title: "OG Battlegrounds stats", webPreferences: { ...locked, preload: path.join(here, "ui/side.cjs") } });
+  const side = new BrowserWindow({ width: 268, height: 900, frame: false, transparent: true, resizable: false, movable: false, focusable: false, skipTaskbar: true, show: false, title: "OG Battlegrounds stats", webPreferences: { ...locked, preload: path.join(here, "ui/side.cjs") } });
   side.setAlwaysOnTop(true, "screen-saver"); side.setIgnoreMouseEvents(true);
-  const placeSide = () => { const { x, y, width, height } = (screen.getAllDisplays().find((d) => d.id === pref.screen) ?? screen.getPrimaryDisplay()).bounds; side.setBounds({ x: x + width - 268, y: y + Math.round(height * 0.05), width: 268, height: Math.min(720, Math.round(height * 0.9)) }); };
+  const placeSide = () => { const { x, y, width, height } = (screen.getAllDisplays().find((d) => d.id === pref.screen) ?? screen.getPrimaryDisplay()).bounds; side.setBounds({ x: x + width - 268, y: y + Math.round(height * 0.05), width: 268, height: Math.min(900, Math.round(height * 0.9)) }); };
   let ended = 0, hot = null, solid = false;
   const showSide = (v) => {
     if (side.isDestroyed()) return;
@@ -172,6 +173,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   const give = async () => {
     try { await share({ pref, lib: core.lib, url: cfg.wins }); } catch { /* next hour */ }
     try { await shareBuys({ pref, lib: core.lib, url: cfg.buys, base: lookup(core.store.pack) }); } catch { /* next hour */ }
+    try { await shareLobbies({ pref, box: core.lib.lobbies, url: cfg.heroes }); } catch { /* next hour */ }
   };
   /** Every opponent of the match being played, for the top of the game log. */
   const match = () => { if (log) log.webContents.send("state", { foes: core.view.foes }); };
@@ -201,7 +203,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   const tell = () => {
     const [tone, text, action] = say(), all = screen.getAllDisplays();
     tray?.setToolTip(`OG Battlegrounds: ${text}`.slice(0, 120));
-    if (home) home.webContents.send("state", { version, build: core.store.pack.build, tone, text, action, strip: pref.strip, side: pref.side, peek: pref.peek, reports: pref.reports, share: pref.share === true, buysShare: pref.buys !== false, news: pref.buys === null, start: autostart(), screens: all.length > 1 ? all.map((d, i) => ({ id: d.id, name: `Screen ${i + 1}${d.id === screen.getPrimaryDisplay().id ? " (main)" : ""}` })) : [], screen: all.some((d) => d.id === pref.screen) ? pref.screen : screen.getPrimaryDisplay().id });
+    if (home) home.webContents.send("state", { version, build: core.store.pack.build, tone, text, action, strip: pref.strip, side: pref.side, peek: pref.peek, reports: pref.reports, share: pref.share === true, buysShare: pref.buys !== false, news: pref.buys === null, heroes: pref.heroes === true, results: core.lib.heroes.seq > 0, ask: pref.heroes === null && pref.buys !== null && core.lib.heroes.seq > 0 /* asked only once our site counts them */, start: autostart(), screens: all.length > 1 ? all.map((d, i) => ({ id: d.id, name: `Screen ${i + 1}${d.id === screen.getPrimaryDisplay().id ? " (main)" : ""}` })) : [], screen: all.some((d) => d.id === pref.screen) ? pref.screen : screen.getPrimaryDisplay().id });
   };
   const DO = {
     strip: (v) => { pref.strip = v === true; save(); show(core.view); menu(); },
@@ -210,6 +212,7 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
     reports: (v) => { pref.reports = v === true; save(); if (pref.reports) count(); },
     share: (v) => { pref.share = v === true; save(); builds(); if (pref.share) give(); },
     buysShare: (v) => { pref.buys = v === true; save(); if (pref.buys) give(); },
+    heroes: (v) => { pref.heroes = v === true; save(); if (pref.heroes) give(); },
     buys: openBuys,
     buysWho: (v) => { ask.who = v === "mine" ? "mine" : "all"; buys(); },
     buysType: (v) => { ask.type = v === "spell" ? "spell" : "minion"; buys(); },
@@ -273,7 +276,8 @@ export async function open({ cfg, dir, files, version, boot, keep, end }) {
   const scan = async () => { if (core.logs && (await core.lib.scan(core.logs, core.store.pack.log, { busy: () => core.inMatch }))) { builds(); games(); buys(); give(); } };
   setTimeout(scan, 20e3); setInterval(scan, 60 * MIN); setTimeout(give, 60e3); setInterval(give, 60 * MIN);
   core.on("game", () => { compList(); games(); buys(); give(); });
-  core.on("shared", () => { builds(); buys(); });
+  core.on("lobby", give);
+  core.on("shared", () => { builds(); buys(); tell(); });
   core.on("win", () => { builds(); give(); });
 
   let phase, plan, foes, go;

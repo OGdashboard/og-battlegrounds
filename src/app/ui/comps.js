@@ -25,17 +25,17 @@ function tile(c, now) {
 function show(c) {
   const on = mine(c), go = el("button", "go", on ? "Following" : "Follow");
   go.setAttribute("aria-pressed", on); go.onclick = () => og.do("follow", on ? null : `comp:${c.id}`);
-  const k = (x) => el("div", "k", pic(x), el("span", "", x.name), el("small", "", `Tier ${x.tier}`)), must = new Set(c.commit.flat().map((x) => x.id)), rest = c.core.filter((x) => !must.has(x.id));
+  const k = (x) => el("div", "k", pic(x), el("span", "", x.name), el("small", "", `Tier ${x.tier}${x.on ? ` · ${x.on}%` : ""}`)), must = new Set(c.commit.flat().map((x) => x.id)), rest = c.core.filter((x) => !must.has(x.id));
   const stop = (title, done, ...kids) => el("li", done ? "done" : "", el("h3", "", title), ...kids), num = (v, t, cls) => el("div", cls ?? "", el("b", "", v), el("span", "", t));
   return [
     el("div", "hero", face(c), el("div", "", el("h1", "", c.name), el("p", "", c.type))),
     el("div", "in", el("p", "how", c.how),
-      (c.place || c.you) && el("div", "nums", c.place && num(c.place.toFixed(1), "average place"), c.top4 && num(`${Math.round(c.top4)}%`, "top 4"), c.you && num(c.you.avg.toFixed(1), `you, ${c.you.games} ${c.you.games === 1 ? "game" : "games"}`, "you")),
+      (c.rank || c.you) && el("div", "nums", c.rank && num(`#${c.rank}`, "of 10 types"), c.you && num(c.you.avg.toFixed(1), `you, ${c.you.games} ${c.you.games === 1 ? "game" : "games"}`, "you")),
       go,
       el("ol", "road",
         stop("Start with", c.now?.fits, ...c.start.map(k)),
         stop("Commit on", c.now?.ready, ...c.commit.flatMap((s) => s.flatMap((x, i) => (i ? [el("div", "or", "or"), k(x)] : [k(x)])))),
         stop("Finish with", false, ...rest.map(k), c.add.length > 0 && el("p", "add", `Also good: ${c.add.map((x) => x.name).join(", ")}`))),
-      el("p", "src", `${S.old ? "Rated before the last patch. " : ""}Rated by OG Battlegrounds, ${new Date(`${S.at}T12:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}. Finish data: Firestone.`)),
+      el("p", "src", `${S.old ? "Rated before the last patch. " : ""}% = how many top 2 boards have the card. Rated by OG Battlegrounds, ${new Date(`${S.at}T12:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}.${S.source ? ` Results: ${S.source}.` : ""}`)),
   ];
 }

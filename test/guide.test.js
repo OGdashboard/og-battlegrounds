@@ -4,11 +4,12 @@ import { best, directions, guide, newest, presentGuide, record, say, score, step
 const m = (id, tier, x = {}) => [id, { id, dbf: +id.slice(1), name: `Card ${id}`, type: "minion", tier, races: ["Beast"], pool: 1, ...x }];
 const pack = { build: "5", tribes: ["Beast", "Pirate"], cards: Object.fromEntries([m("c1", 5), m("c2", 6), m("c3", 4), m("c4", 3), m("c5", 6), m("c6", 2), ["c1_G", { id: "c1_G", base: 1, name: "Card c1", type: "minion", golden: 1 }]]) };
 const g = { kind: "comps", at: "2027-01-01", build: "5", comps: [
-  { id: "a", name: "Alpha", tribes: ["Beast"], place: 3.2, games: 50000, commit: [["c1"], ["c2", "c3"]], core: ["c1", "c2", "c3", "c4"], add: [], start: ["c4"] },
-  { id: "b", name: "Beta", tribes: ["Pirate"], place: null, commit: [["c5"]], core: ["c5", "c4"], add: ["c6"], start: [] }] };
+  { id: "a", name: "Alpha", tribes: ["Beast"], rank: 1, commit: [["c1"], ["c2", "c3"]], core: ["c1", "c2", "c3", "c4"], add: [], start: ["c4"] },
+  { id: "b", name: "Beta", tribes: ["Pirate"], rank: null, commit: [["c5"]], core: ["c5", "c4"], add: ["c6"], start: [] }] };
 const list = guide(g, pack), go = (x) => directions(list, { cards: [], ...x }, pack);
 
-test("tiers: results first, then how easy it is; no games stays at D; few games count for less", () => { const c = (x) => ({ commit: [["c1"], ["c3"]], ...x }); assert.equal(tierOf(c({ place: 3.2, games: 50000 }), pack), "S"); assert.equal(tierOf(c({ place: null }), pack), "D"); assert.ok(score(c({ place: 3.0, games: 500 }), pack) < score(c({ place: 3.2, games: 50000 }), pack)); assert.ok(score({ commit: [["c1"], ["c2"], ["c5"]], place: 3.3, games: 9000 }, pack) < score(c({ place: 3.3, games: 9000 }), pack)); assert.deepEqual(list.map((x) => x.tier), ["S", "D"]); });
+test("tiers: results first, then how easy it is; no results stays at D", () => { const c = (x) => ({ commit: [["c1"], ["c3"]], ...x }); assert.equal(tierOf(c({ rank: 1 }), pack), "S"); assert.equal(tierOf(c({ rank: null }), pack), "D"); assert.equal(tierOf(c({ rank: 10 }), pack), "D"); assert.ok(score({ commit: [["c1"], ["c2"], ["c5"]], rank: 3 }, pack) < score(c({ rank: 3 }), pack)); assert.deepEqual(list.map((x) => x.tier), ["S", "D"]); });
+test("no other app's numbers: Firestone said no to that", () => assert.ok(!/firestone|"place"|"top4"/i.test(fs.readFileSync(new URL("../guides/comps.json", import.meta.url), "utf8"))));
 test("your own record comes from final boards, never from Duos", () => assert.deepEqual(record(list, [{ place: 2, b: [["c1"], ["c3"]] }, { place: 5, b: [["c1_G"], ["c2"]] }, { place: 1, b: [["c6"]] }, { place: 1, duos: true, b: [["c1"], ["c3"]] }], pack), { a: { games: 2, avg: 3.5 } }));
 test("direction: commit only when everything that opens the comp is there, golden or not", () => {
   const one = best(go({ cards: ["c1_G"] }))[0]; assert.equal(one.id, "a"); assert.equal(one.ready, false); assert.equal(step(one, pack), "Find Card c2 or Card c3"); assert.equal(step(one, pack, 4), "Find Card c2 (tier 6) or Card c3");
